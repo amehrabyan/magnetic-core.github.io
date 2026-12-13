@@ -4,6 +4,8 @@ Pixigo's static public website. Cloudflare Pages deploys the root of `main`.
 
 - [Play Magnetic Core](https://pixigo.ai/magneticcore/)
 - [Play Grainshift](https://pixigo.ai/grainshift/)
+- [Ember Falls experiments](https://pixigo.ai/guides/ember-falls/)
+- [Magnetic Core practice board](https://pixigo.ai/guides/magnetic-core/)
 - [Homepage](https://pixigo.ai/)
 - [Magnetic Core privacy policy](https://pixigo.ai/privacy-policy/)
 - [PixiGo Draw privacy policy](https://pixigo.ai/draw/privacy-policy/)
@@ -51,6 +53,38 @@ Merge changes to `index.html` to retain the Pixigo home link, page metadata
 and local Silkscreen font. Test both modes, the dam, discovery journal, saves
 and navigation back to the arcade in the Pages preview.
 
+## Interactive guides
+
+The homepage links to original worked examples under `guides/`. Their HTML
+includes the explanations even when scripting is disabled. The Magnetic Core
+example uses the normal square, horizontal pair and four-cell bar. Verify the
+opening, dead end and solution with `simulatePlacement` when changing the board.
+
+The Grainshift figures are individual 240 × 160 frames from the game's
+Ember Falls renderer. Start a new board for each material and radius, paint
+once at (154, 110) with radius 3 or 10 and render at steps 36, 180 and 360.
+For repeatability the recorded runs used a seeded random source starting at
+42 with the renderer's LCG constants, reset for each drop. Update the counts
+in `compare.js` along with any new recordings.
+
+### Display placements
+
+Each guide has a single responsive unit in the reading section. The slot IDs
+are in `assets/guide-placement.js` and the publisher is in the HTML meta tag.
+
+| Page | AdSense display slot |
+| --- | --- |
+| /guides/ember-falls/ | 3257824231 |
+| /guides/magnetic-core/ | 5660305495 |
+| /magneticcore/ (field guide in the game export) | 7954876512 |
+
+Append `?ads-preview=1` to each page to see its placement without contacting
+Google. For live-mode tests intercept the Google script in an isolated test
+context before opening the page. Check that an ad is requested only once
+when visible, an unfilled placement collapses, and privacy choices still
+work without requesting an ad. Keep the homepage, Grainshift game, support,
+privacy and error pages free of ad units.
+
 ## Magnetic Core web game
 
 `magneticcore/` contains the production Expo web export of the current native
@@ -72,8 +106,8 @@ activate a newly downloaded release. `_headers` sets game-only security rules an
 revalidation for the shell/service worker, while hashed assets can be cached.
 
 Keep `app-ads.txt` at the domain root for native apps and `ads.txt` for web ads.
-AdSense publisher: `pub-7231836006413404`; Magnetic Core display slot:
-`7954876512`. Auto ads remain off. The November 10 site review flagged low-value content and screens without publisher content. The November 13 remediation adds the static game guide, substantive homepage and support pages, and restricts ads to the guide. Deployment does not imply approval or ad fill.
+AdSense publisher: `pub-7231836006413404`. Placements are manual. Deployment
+does not imply site approval or ad fill.
 
 `functions/magneticcore/index.js` sets Google's supported nonce CSP for game
 HTML, overriding the conservative static fallback CSP in `_headers`.

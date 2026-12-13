@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One hand, two ways to play it · Magnetic Core · Pixigo</title>
+  <meta name="description" content="Study an 8 × 8 Magnetic Core position, spot a dead end and step through a solution that clears two rows without wasting the four-block bar.">
+  <meta name="google-adsense-account" content="ca-pub-7231836006413404">
+  <meta name="theme-color" content="#0b0b19">
+  <link rel="canonical" href="https://pixigo.ai/guides/magnetic-core/">
+  <link rel="icon" href="/assets/pixigo.svg">
+  <link rel="stylesheet" href="/assets/site.css?v=2">
+  <link rel="stylesheet" href="/assets/field-notes.css">
+  <script defer src="./board.js"></script>
+  <script defer src="/assets/guide-placement.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="/" aria-label="Pixigo home"><img src="/assets/pixigo.svg" width="36" height="32" alt="">pixigo<span>.ai</span></a>
+      <nav aria-label="Main navigation">
+        <a href="/">Games</a>
+        <a href="/#how-to-play" aria-current="page">How to play</a>
+        <a href="/about/">About</a>
+        <a href="/support/">Support</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <article class="content magnetic-core" aria-labelledby="title">
+      <a class="back" href="/#how-to-play">← All guides</a>
+      <p class="kicker">Magnetic Core · Pixigo</p>
+      <h1 id="title">One hand, two ways to play it</h1>
+      <p class="lead">You have a square, a pair and a straight bar. The pair fits in seven places. The bar fits nowhere. Can you play all three without losing the only space for the square?</p>
+      <p class="byline">By Pixigo · December 13, 2026</p>
+      <section aria-labelledby="puzzle">
+        <h2 id="puzzle">Read the whole hand</h2>
+        <p>This practice board uses regular pieces. The pair and bar both lie horizontally. Compare the tempting first move with the three steps of a working plan. Each diagram shows the board after the move and any line clears.</p>
+        <div class="demo puzzle">
+          <form id="positions" hidden>
+            <fieldset>
+              <legend>Compare moves</legend>
+              <label><input type="radio" name="position" value="opening" checked>Start</label>
+              <label><input type="radio" name="position" value="trap">Dead end</label>
+              <label><input type="radio" name="position" value="square">1. Square</label>
+              <label><input type="radio" name="position" value="pair">2. Pair</label>
+              <label><input type="radio" name="position" value="bar">3. Bar</label>
+            </fieldset>
+          </form>
+          <div class="study">
+            <div id="diagram" aria-hidden="true"></div>
+            <noscript><pre aria-label="Starting board. A dot is an empty space.">  ABCDEFGH
+1 .#.##.#.
+2 #.#..#.#
+3 ###..###
+4 ..##...#
+5 #.#.#.#.
+6 ##..####
+7 .#.##.#.
+8 #.#..##.</pre></noscript>
+            <div>
+              <span class="caption">Your pieces</span>
+              <div class="hand" aria-label="A two by two square, horizontal pair and four-block bar">
+                <span><i></i><i></i><i></i><i></i></span>
+                <span><i></i><i></i></span>
+                <span><i></i><i></i><i></i><i></i></span>
+              </div>
+              <p id="decision" aria-live="polite">Find a home for the square before you spend the pair. Which row could you open for the bar?</p>
+              <p class="note-text">Blue blocks are already on the board. Gold marks show the latest pieces still in play. A bright outline marks a cleared row.</p>
+            </div>
+          </div>
+        </div>
+        <h2>The pair that ends the run</h2>
+        <p>Look at the small pocket near the top center. Putting the pair at D2 and E2 feels tidy. The trouble is the two outer gaps at B2 and G2. They keep the row from clearing, so the pair stays right where you put it.</p>
+        <p>Those same two cells were the top half of the only opening big enough for the square. Scan the remaining rows and you’ll also see that none has four consecutive gaps. The pair was a legal placement, but it left zero legal moves for the rest of this hand.</p>
+        <h2>How to open two rows</h2>
+        <ol>
+          <li><strong>Protect the square’s only fit.</strong> Put its top left corner at D2. Its lower half fills D3 and E3, the last two gaps in row 3. The entire row disappears. Suddenly the four-block bar has five possible starting cells, from A3 through E3.</li>
+          <li><strong>Spend the pair on a clear.</strong> C6 and D6 complete row 6. Clearing on consecutive moves builds a combo, and the bar can now start in five places on each of two rows.</li>
+          <li><strong>Keep a long runway.</strong> Lay the bar across A3 through D3. This leaves the other half of row 3 open and all of row 6 available for the next hand.</li>
+        </ol>
+        <p>We checked both routes using Magnetic Core’s placement rules. Try reversing the first two successful moves. The pair still works at C6 because it leaves the square’s pocket intact. The important decision was where to spend the pair.</p>
+      </section>
+      <aside data-placement hidden aria-label="Advertisements"><span>Advertisements</span></aside>
+      <section>
+        <h2>What if the pair carries a magnet?</h2>
+        <p>When a piece has a core, follow the movement preview along its row and column. A positive core pushes movable blocks outward. A negative core pulls them inward. The blocks you just placed stay put. Granite stops the field along that direction.</p>
+        <p>To picture the difference, isolate one row. Imagine a single core landing at D, blocks at B and C, and empty cells everywhere else. A push slides B into A, then C into the space at B. A pull leaves the pair in place because the core already occupies D.</p>
+        <div class="lanes" role="img" aria-label="Columns A through H. Blocks at B and C shift to A and B with a positive core at D. They stay at B and C with a negative core at D.">
+          <div><span>Columns</span><b>A</b><b>B</b><b>C</b><b>D</b><b>E</b><b>F</b><b>G</b><b>H</b></div>
+          <div><span>Before</span><i></i><i class="tile"></i><i class="tile"></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div><span>Push</span><i class="tile"></i><i class="tile"></i><i></i><i class="positive">+</i><i></i><i></i><i></i><i></i></div>
+          <div><span>Pull</span><i></i><i class="tile"></i><i class="tile"></i><i class="negative">−</i><i></i><i></i><i></i><i></i></div>
+        </div>
+        <p>Suppose the only gap in column A is on this row. In the push example, the block that slides from B into A would complete that column. A pull would leave the gap open. Before releasing a magnet, look at the gap it leaves behind as well as the square it fills.</p>
+        <h2>A quick check for Flux Rush</h2>
+        <p>In Classic you have time to count every option. With a clock running, try the same reasoning in three short passes.</p>
+        <dl>
+          <dt>Find the awkward shape.</dt><dd>A square needs neighboring rows with matching gaps. A bar needs a continuous stretch in its given direction. Reserve the rare opening first.</dd>
+          <dt>Check the easiest clear.</dt><dd>Look along the line you expect to clear. Is there a second gap hidden on the far side of the board? That was the trap in row 2.</dd>
+          <dt>Leave a space you can name.</dt><dd>Before placing the last piece, point to where a long bar or a square could fit next. A row of four empty cells is often more useful than five scattered holes.</dd>
+        </dl>
+        <p>Flux Rush starts at two minutes and adds three seconds per completed line. The two clears in this example would add six seconds in total. The time spent deciding still comes off the clock.</p>
+        <p>For details on granite, Finisher Cores and scoring, open the <a href="/magneticcore/#game-guide">Magnetic Core field guide</a>.</p>
+      </section>
+      <div class="more">
+        <a class="launch" href="/magneticcore/">▶&nbsp; Play Magnetic Core</a>
+        <a href="/guides/ember-falls/">Explore the Ember Falls experiments →</a>
+      </div>
+    </article>
+    <div class="choices">
+      <a href="/privacy-policy/#web">Web privacy</a>
+      <button hidden id="ad-choices">Advertising privacy choices</button>
+      <span id="privacy-status" role="status"></span>
+    </div>
+  </main>
+  <footer class="wrap">
+    <span>© 2026 Pixigo · Aram Mehrabyan</span>
+    <nav aria-label="Footer">
+      <a href="/about/">About Pixigo</a>
+      <a href="/privacy-policy/#web">Web privacy</a>
+      <a href="/draw/privacy-policy/">PixiGo Draw privacy</a>
+      <a href="/support/">Contact &amp; support</a>
+    </nav>
+  </footer>
+</body>
+</html>

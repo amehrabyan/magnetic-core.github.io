@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Why is my rock still on the lava? · Grainshift · Pixigo</title>
+  <meta name="description" content="Compare four recorded drops in Ember Falls. See what brush size changes, why sand fuses, and how to find all five Grainshift reactions.">
+  <meta name="google-adsense-account" content="ca-pub-7231836006413404">
+  <meta name="theme-color" content="#0b0b19">
+  <link rel="canonical" href="https://pixigo.ai/guides/ember-falls/">
+  <link rel="icon" href="/assets/pixigo.svg">
+  <link rel="stylesheet" href="/assets/site.css?v=2">
+  <link rel="stylesheet" href="/assets/field-notes.css">
+  <script defer src="./compare.js"></script>
+  <script defer src="/assets/guide-placement.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <a class="brand" href="/" aria-label="Pixigo home"><img src="/assets/pixigo.svg" width="36" height="32" alt="">pixigo<span>.ai</span></a>
+      <nav aria-label="Main navigation">
+        <a href="/">Games</a>
+        <a href="/#how-to-play" aria-current="page">How to play</a>
+        <a href="/about/">About</a>
+        <a href="/support/">Support</a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap">
+    <article class="content ember-falls" aria-labelledby="title">
+      <a class="back" href="/#how-to-play">← All guides</a>
+      <p class="kicker">Grainshift · Pixigo</p>
+      <h1 id="title">Why is my rock still on the lava?</h1>
+      <p class="lead">Try dropping a single dot of rock into the hottest part of Ember Falls. It glows, then disappears. Make the dot three times wider and you can build an island in the very same spot.</p>
+      <p class="byline">By Pixigo · December 13, 2026</p>
+      <section aria-labelledby="samples">
+        <h2 id="samples">Two drops, one pool</h2>
+        <p>We paused a fresh World, placed one brush mark directly below the sun and let the scene run. Then we restarted and repeated the drop with a bigger brush. Compare the recorded frames to see how much of each pile changed.</p>
+        <div class="demo">
+          <form id="experiment" hidden>
+            <fieldset>
+              <legend>Material</legend>
+              <label><input type="radio" name="material" value="rock" checked>Rock</label>
+              <label><input type="radio" name="material" value="sand">Sand</label>
+            </fieldset>
+            <fieldset>
+              <legend>Time after drop</legend>
+              <label><input type="radio" name="time" value="0">1 sec</label>
+              <label><input type="radio" name="time" value="1" checked>5 sec</label>
+              <label><input type="radio" name="time" value="2">10 sec</label>
+            </fieldset>
+          </form>
+          <div class="comparison" aria-live="polite" aria-atomic="true">
+            <figure id="small">
+              <div class="zoom"><img src="rock7-180.png" width="240" height="160" alt="7 px rock drop at 5 seconds"></div>
+              <figcaption>7 px brush<strong>29 of 29 melted</strong><meter max="29" value="29" aria-label="Small drop converted"></meter></figcaption>
+            </figure>
+            <figure id="large">
+              <div class="zoom"><img src="rock21-180.png" width="240" height="160" alt="21 px rock drop at 5 seconds"></div>
+              <figcaption>21 px brush<strong>8 of 317 melted</strong><meter max="317" value="8" aria-label="Large drop converted"></meter></figcaption>
+            </figure>
+          </div>
+          <p class="note-text">Each count is a number of game pixels. These frames come from a single run per setting. The grains can land differently on your next try.</p>
+        </div>
+        <h2>What keeps the larger pile afloat?</h2>
+        <p>A 7 px brush stamps a circle of 29 rock pixels. The 21 px brush puts down 317. That’s nearly eleven times as much cold material. Only the bottom layer touches the pool, so heat has to travel through the pile to reach the top.</p>
+        <p>Heat travels both ways. As the rock warms, the pool cools. In our larger drop, 37 magma pixels had already cooled into basalt by the five-second mark. Look for the dark strip just above the orange glow. It’s the new floor under your island.</p>
+        <p>Both loose rock and sand are less dense than the magma in World. Gravity brings them to the surface. How long they stay there depends on how much heat the pool can spare.</p>
+      </section>
+      <aside data-placement hidden aria-label="Advertisements"><span>Advertisements</span></aside>
+      <section>
+        <h2>What changes when you switch to sand?</h2>
+        <p>Try the 21 px sand drop at ten seconds. In our run, 128 grains had fused into sandstone. Only 20 rock pixels had melted in the matching rock test. Look at the shape, too. Loose grains slide down the sides of the pile. Fused grains hold a steeper edge.</p>
+        <p>In World, sand starts binding into sandstone at 700 degrees. Rock needs 950 to melt. The magma starts at 1,200 and can turn to basalt as it cools to 800. These are the game’s temperature rules. Playground has a different set of reactions, including a much hotter route from sand to glass.</p>
+        <h2>Repeat the experiment</h2>
+        <ol>
+          <li>Choose <strong>World</strong>, restart Ember Falls and pause. Keep the dam closed so the pool starts hot.</li>
+          <li>Pick Rock and set the brush to 7 px. Tap once above the middle of the pool, about one sun’s width above the surface. Release before resuming so you get a single dot.</li>
+          <li>Watch for five seconds. Restart, change only the brush to 21 px and repeat. Then compare with Sand.</li>
+        </ol>
+        <p>To match the recorded setup exactly, we centered the brush at column 154, row 110 on the 240 × 160 grid, counting from zero. We captured steps 36, 180 and 360 at 36 simulation steps per second.</p>
+        <h2>Fill the Ember Falls journal</h2>
+        <p>Keep your journal between experiments. Restarting the scene brings back the dam and a hot pool while preserving discoveries in this browser.</p>
+        <dl>
+          <dt>Water + magma</dt><dd>Open the dam first. Watch the leading edge of the flood. Steam rises as a crust forms. Some water can collect on cooler rock once the flow stops touching fresh magma.</dd>
+          <dt>Sand + water</dt><dd>Drop sand into the left reservoir while the dam is closed. The wet grains settle into a compact pile. Compare its slope with a dry pile on the bank.</dd>
+          <dt>Ice + magma</dt><dd>Start with a fresh pool and drop a small piece of ice in the middle. A thick crust from an earlier flood can keep it away from the magma.</dd>
+          <dt>Rock + magma</dt><dd>Use the small drop above. Even one melted pixel can record the discovery while the rest still looks solid.</dd>
+          <dt>Sand + magma</dt><dd>Scatter a thin trail over the pool. Look for a solid orange seam forming where the first grains land.</dd>
+        </dl>
+        <p>For one last experiment, try building a low ridge near the left edge of the magma before releasing the dam. Predict where the first steam will appear. Undo the release, change the ridge and compare the two paths.</p>
+      </section>
+      <div class="more">
+        <a class="launch" href="/grainshift/">▶&nbsp; Play Grainshift</a>
+        <a href="/guides/magnetic-core/">Try the Magnetic Core puzzle →</a>
+      </div>
+    </article>
+    <div class="choices">
+      <a href="/privacy-policy/#web">Web privacy</a>
+      <button hidden id="ad-choices">Advertising privacy choices</button>
+      <span id="privacy-status" role="status"></span>
+    </div>
+  </main>
+  <footer class="wrap">
+    <span>© 2026 Pixigo · Aram Mehrabyan</span>
+    <nav aria-label="Footer">
+      <a href="/about/">About Pixigo</a>
+      <a href="/privacy-policy/#web">Web privacy</a>
+      <a href="/draw/privacy-policy/">PixiGo Draw privacy</a>
+      <a href="/support/">Contact &amp; support</a>
+    </nav>
+  </footer>
+</body>
+</html>

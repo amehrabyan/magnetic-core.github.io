@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 150">
+  <defs>
+    <linearGradient id="sky" x2=".8" y2="1"><stop stop-color="#172e62"/><stop offset="1" stop-color="#0c1430"/></linearGradient>
+    <linearGradient id="tile" x2=".4" y2="1"><stop stop-color="#ffffff" stop-opacity=".46"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <pattern id="grid" width="31" height="31" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="28" height="28" rx="5" fill="#142140" stroke="#426baf" stroke-opacity=".5"/></pattern>
+    <g id="block">
+      <rect y="4" width="30" height="30" rx="6" fill="currentColor"/>
+      <rect y="4" width="30" height="30" rx="6" fill="#02093f" opacity=".38"/>
+      <rect width="30" height="30" rx="6" fill="currentColor"/>
+      <rect x="1" y="1" width="28" height="28" rx="5" fill="url(#tile)" stroke="#fff" stroke-opacity=".45"/>
+      <path d="M5 10V5h5" stroke="#fff" fill="none" opacity=".85" stroke-width="2"/>
+    </g>
+  </defs>
+  <rect width="400" height="150" fill="url(#sky)"/>
+  <rect width="400" height="150" fill="url(#grid)" opacity=".6"/>
+  <g transform="translate(53 47) rotate(-10 31 31)" color="#279df8">
+    <use href="#block"/><use href="#block" x="32"/><use href="#block" y="32"/><use href="#block" x="32" y="32"/>
+  </g>
+  <g transform="translate(149 51) rotate(9 31 16)" color="#b467eb">
+    <use href="#block"/><use href="#block" x="32"/>
+  </g>
+  <g transform="translate(238 74) rotate(-7 63 16)" color="#ffa72e">
+    <use href="#block"/><use href="#block" x="32"/><use href="#block" x="64"/><use href="#block" x="96"/>
+  </g>
+</svg>
