@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>Grainshift · Pixigo</title>
+  <meta name="description" content="Open the dam at Ember Falls, mix water and magma, or build your own experiment in Grainshift's falling sand playground.">
+  <link rel="canonical" href="https://pixigo.ai/grainshift/">
+  <link rel="icon" href="/assets/pixigo.svg">
+  <meta name="theme-color" content="#151724">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="world.css">
+  <style>
+    @font-face { font-family: Silkscreen; src: url("silkscreen.woff2") format("woff2"); font-display: swap; }
+    .home { display: flex; align-items: center; gap: 5px; width: fit-content; min-height: 40px; color: #b8b9ce; }
+    .home:hover, .home:focus-visible { color: #ffcf6b; }
+    @media (max-width: 370px) { .home #brand { width: 115px; } }
+  </style>
+</head>
+<body>
+  <header class="mode-bar">
+    <a class="home" href="/" aria-label="Back to Pixigo games" title="Back to Pixigo games">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>
+      <canvas id="brand" width="88" height="11" role="img" aria-label="Grainshift"></canvas>
+    </a>
+    <nav aria-label="Game mode">
+      <button id="worldMode" aria-pressed="true" aria-controls="world">
+        <svg viewBox="0 0 24 24"><path d="m3 19 7-14 4 8 2.5-5L22 19H3Zm5-10 2 2 2-2"/></svg>
+        World
+      </button>
+      <button id="playgroundMode" aria-pressed="false" aria-controls="app">
+        <svg viewBox="0 0 24 24"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg>
+        Playground
+      </button>
+    </nav>
+    <div id="worldActions">
+      <button id="journalButton" title="Discoveries" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
+        <span>Journal</span><span id="discoveryCount"></span>
+      </button>
+      <button id="soundToggle" aria-label="Sound" title="Sound" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="off" d="m17 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+      </button>
+    </div>
+  </header>
+  <main id="world" aria-label="Ember Falls">
+    <div class="world-panel">
+      <div class="world-stage">
+        <canvas id="worldCanvas" width="240" height="160" aria-label="Ember Falls. Draw materials on the landscape or open the dam."></canvas>
+        <div id="brushOutline" aria-hidden="true" hidden></div>
+        <div class="scene-bar">
+          <h1><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>Ember Falls</h1>
+          <div class="scene-controls">
+            <button id="worldPause" title="Pause (Space)" aria-label="Pause">
+              <svg viewBox="0 0 24 24"><path class="off" d="M8 5v14M16 5v14"/><path class="on" d="M6 4v16l13-8z"/></svg>
+            </button>
+            <button id="worldUndo" title="Undo" aria-label="Undo" disabled>
+              <svg viewBox="0 0 24 24"><path d="M4 8h10a6 6 0 0 1 0 12M9 3 4 8l5 5"/></svg>
+            </button>
+            <button id="worldRedo" title="Redo" aria-label="Redo" disabled>
+              <svg viewBox="0 0 24 24"><path d="M20 8H10a6 6 0 0 0 0 12m5-17 5 5-5 5"/></svg>
+            </button>
+            <button id="worldRestart" title="Restart Ember Falls" aria-label="Restart Ember Falls">
+              <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8.5 8.5 0 1 1 .5 6"/></svg>
+            </button>
+          </div>
+        </div>
+        <button id="openDam">Open dam</button>
+        <output id="discovery" aria-live="polite" hidden></output>
+      </div>
+      <div class="world-tools">
+        <div class="world-brushes" role="group" aria-label="Materials">
+          <button data-material="water" aria-pressed="true"><canvas width="14" height="14"></canvas>Water</button>
+          <button data-material="sand" aria-pressed="false"><canvas width="14" height="14"></canvas>Sand</button>
+          <button data-material="magma" aria-pressed="false"><canvas width="14" height="14"></canvas>Magma</button>
+          <button data-material="ice" aria-pressed="false"><canvas width="14" height="14"></canvas>Ice</button>
+          <button data-material="rock" aria-pressed="false"><canvas width="14" height="14"></canvas>Rock</button>
+          <button data-material="erase" aria-pressed="false">
+            <svg viewBox="0 0 24 24"><path d="m4 16 11-12a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3L11 21H8l-4-4q-.6-.6 0-1ZM9 11l7 5.5M11 21h10"/></svg>Erase
+          </button>
+        </div>
+        <div class="brush-size" role="group" aria-label="Brush size">
+          <button id="smaller" aria-label="Smaller brush" title="Smaller brush (-)">−</button>
+          <output id="worldSize" aria-label="Brush diameter"></output>
+          <button id="larger" aria-label="Larger brush" title="Larger brush (+)">+</button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <dialog id="journal" aria-labelledby="journalTitle">
+    <form method="dialog"><h2 id="journalTitle">Discoveries</h2><button aria-label="Close journal">×</button></form>
+    <div id="recipes"></div>
+  </dialog>
+  <div id="app" hidden>
+    <div id="canvasWrap"><canvas id="game"></canvas></div>
+    <div id="stats"><span id="statsLeft"></span><span id="statsRight"></span></div>
+    <div id="controls">
+      <button id="pauseButton" class="ctl" title="Pause (Space)">❚❚</button>
+      <button id="frameButton" class="ctl" title="Step one frame (>)">&gt;</button>
+      <button id="sizeDownButton" class="ctl" title="Smaller brush (-)">−</button>
+      <button id="sizeUpButton" class="ctl" title="Bigger brush (+)">+</button>
+      <button id="undoButton" class="ctl" title="Undo (Ctrl+Z)">↶</button>
+      <button id="redoButton" class="ctl" title="Redo (Ctrl+Y)">↷</button>
+      <button id="resetButton" class="ctl" title="Clear canvas">🗑</button>
+      <button id="replaceButton" class="ctl" title="Replace mode: draw over existing pixels (;)">⇄</button>
+      <button id="editModeButton" class="ctl" title="Edit tools: ruler, select, copy, paste... (')">✎</button>
+      <button id="viewButton" class="ctl" title="Change view (1-4)">👁</button>
+      <button id="infoButton" class="ctl" title="Search elements (E)">🔍</button>
+      <button id="savesButton" class="ctl" title="Saves (Ctrl+S)">💾</button>
+      <button id="settingsButton" class="ctl" title="Settings">⚙</button>
+      <button id="helpButton" class="ctl" title="Help">?</button>
+    </div>
+    <div id="toolControls" class="buttonRow"></div>
+    <div id="editControls" class="buttonRow" hidden></div>
+    <div id="categoryControls"></div>
+    <div id="elementControls"></div>
+    <div id="footer"><span>Playground · <span id="elementCount"></span> elements</span><span>Left click: draw · Right click: erase · Middle click: pick · Scroll: size · Shift+drag: line</span></div>
+  </div>
+
+  <div id="modalBg" hidden>
+    <div id="modal">
+      <div id="modalHead"><span id="modalTitle"></span><button id="modalClose" title="Close (Esc)">✕</button></div>
+      <div id="modalBody"></div>
+    </div>
+  </div>
+  <input type="color" id="colorPicker" value="#ff0000" hidden>
+  <input type="file" id="fileInput" accept=".json,.sbx" hidden>
+
+  <script src="js/engine.js"></script>
+  <script src="js/elements.js"></script>
+  <script src="js/props.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/world-physics.js"></script>
+  <script src="js/ember-falls.js"></script>
+  <script src="js/world.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 670 465">
+  <g fill="#938ad6">
+    <circle cx="17" cy="128" r="1.5"/><circle cx="94" cy="238" r="1"/><circle cx="238" cy="170" r="1"/><circle cx="444" cy="171" r="1.4"/>
+    <circle cx="88" cy="52" r="1.4"/><circle cx="103" cy="336" r="1.5"/><circle cx="162" cy="391" r="1"/><circle cx="539" cy="53" r="1"/>
+    <circle cx="222" cy="314" r="1"/><circle cx="116" cy="208" r=".8"/><circle cx="388" cy="36" r=".9"/><circle cx="333" cy="432" r="1.2"/>
+    <circle cx="318" cy="191" r=".8"/><circle cx="572" cy="301" r="1"/><circle cx="22" cy="362" r="1"/><circle cx="470" cy="399" r=".9"/>
+    <circle cx="172" cy="122" r=".9"/><circle cx="281" cy="88" r="1.4"/><circle cx="500" cy="261" r=".8"/><circle cx="597" cy="119" r="1.5"/>
+    <circle cx="657" cy="403" r="1"/><circle cx="42" cy="297" r=".8"/><circle cx="360" cy="322" r="1.2"/><circle cx="651" cy="213" r=".9"/>
+    <path d="M58 183h2v4h4v2h-4v4h-2v-4h-4v-2h4zM210 38h2v3h3v2h-3v3h-2v-3h-3v-2h3zM540 379h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/>
+  </g>
+</svg>

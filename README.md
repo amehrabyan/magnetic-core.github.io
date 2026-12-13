@@ -3,6 +3,7 @@
 Pixigo's static public website. Cloudflare Pages deploys the root of `main`.
 
 - [Play Magnetic Core](https://pixigo.ai/magneticcore/)
+- [Play Grainshift](https://pixigo.ai/grainshift/)
 - [Homepage](https://pixigo.ai/)
 - [Magnetic Core privacy policy](https://pixigo.ai/privacy-policy/)
 - [PixiGo Draw privacy policy](https://pixigo.ai/draw/privacy-policy/)
@@ -35,6 +36,20 @@ Domain registration remains at GoDaddy. The assigned Cloudflare nameservers are
 email. Preserve the MX, SPF, DKIM, DMARC and domain-verification records when
 changing website DNS records, including the SPF helper TXT record at
 `dc-bdaca08905._spfm.pixigo.ai`.
+
+## Arcade and Grainshift
+
+The landing page shares its header and footer styling with the support pages
+in `assets/site.css`. The game previews use `assets/arcade.css` and
+`assets/arcade.js`. They load the Magnetic Core icon and a 240 × 160 frame
+from Ember Falls without starting either game. The water, steam and embers
+use the same coordinates as `assets/ember-falls.png`.
+
+`grainshift/` is a static copy of the runtime from the `sandbox-game`
+project. To update it, copy `js/`, `style.css` and `world.css` from the game.
+Merge changes to `index.html` to retain the Pixigo home link, page metadata
+and local Silkscreen font. Test both modes, the dam, discovery journal, saves
+and navigation back to the arcade in the Pages preview.
 
 ## Magnetic Core web game
 
