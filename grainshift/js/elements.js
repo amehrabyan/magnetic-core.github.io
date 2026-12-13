@@ -128,7 +128,7 @@ function humanHead(p) {
 // ---------- plant growth ----------
 function growPlant(p) {
   if (!p.g) return;
-  if (rand() > 0.08) return;
+  if (rand() > 0.24) return;
   const dx = rand() < 0.2 ? pick([-1, 1]) : 0;
   if (p.g <= 1) {
     // bloom
@@ -139,8 +139,12 @@ function growPlant(p) {
     }
     p.g = 0; return;
   }
-  if (isEmpty(p.x + dx, p.y - 1)) createPixel(p.element, p.x + dx, p.y - 1, { g: p.g - 1 });
-  else if (isEmpty(p.x, p.y - 1)) createPixel(p.element, p.x, p.y - 1, { g: p.g - 1 });
+  // Let a watered shoot push through a shallow puddle.
+  let x = p.x + dx;
+  if (!isEmpty(x, p.y - 1)) x = p.x;
+  const above = pixelAt(x, p.y - 1);
+  if (above?.element === "water") removePixel(above);
+  if (isEmpty(x, p.y - 1)) createPixel(p.element, x, p.y - 1, { g: p.g - 1 });
   if (rand() < 0.25 && p.g > 2) {
     const s = pick([-1, 1]);
     if (isEmpty(p.x + s, p.y)) createPixel("plant", p.x + s, p.y);
@@ -359,8 +363,8 @@ def("water", { color: "#2167ff", behavior: "LIQUID", category: "liquids", densit
     radiation: { elem1: "dirty_water", chance: 0.25 }, flour: { elem1: "dough", elem2: null, chance: 0.5, swap: true }, rock: { elem2: "wet_sand", chance: 0.00035 },
   }, desc: "Water. Freezes at 0°C, boils at 100°C." });
 def("steam", { color: "#abd6ff", behavior: "GAS", rise: 0.5, category: "gases", density: 0.6, temp: 150, tempLow: 95, stateLow: "water", extinguish: true,
-  tick(p) { if (rand() < 0.0008 && p.y < H * 0.3) changePixel(p, "rain_cloud", false); }, desc: "Water vapor." });
-def("ice", { color: "#b2daeb", behavior: "WALL", category: "solids", density: 917, temp: -5, tempHigh: 5, stateHigh: "water", breakInto: "snow", transparent: true, heatConduct: 0.8,
+  tick(p) { if (rand() < 0.0008 && p.y < H * 0.3) changePixel(p, "rain_cloud"); }, desc: "Water vapor." });
+def("ice", { color: "#b2daeb", behavior: "POWDER", category: "solids", density: 917, temp: -5, tempHigh: 5, stateHigh: "water", breakInto: "snow", transparent: true, heatConduct: 0.8,
   reactions: { salt: { elem1: "salt_water", elem2: null, chance: 0.05 } }, desc: "Frozen water." });
 def("salt_water", { color: "#4d85ff", behavior: "LIQUID", category: "liquids", density: 1026, tempHigh: 102, stateHigh: ["steam", "salt"], tempLow: -2, stateLow: "ice", extinguish: true, conduct: 0.1,
   reactions: { dirt: { elem1: "water", elem2: "mud", chance: 0.01 }, iron: { elem2: "rust", chance: 0.004 } } });
@@ -370,8 +374,13 @@ def("dirty_water", { color: ["#0e824e", "#07755a", "#0c6934"], behavior: "LIQUID
   reactions: { water: { elem2: "dirty_water", chance: 0.005 }, sand: { elem1: "water", chance: 0.01 } } });
 def("seltzer", { color: "#8fc0ff", behavior: "LIQUID", category: "states", density: 1026, tempHigh: 98, stateHigh: ["steam", "carbon_dioxide"], tempLow: -2, stateLow: "ice", extinguish: true,
   tick(p) { if (rand() < 0.003) emit(p, "bubble", 1, [[0, -1]]); } });
+// Quenching must also cool the crust, or it immediately melts again.
+function quench(crust, steam) {
+  crust.temp = 540;
+  steam.temp = 180;
+}
 def("magma", { color: ["#ff6f00", "#ff8c00", "#ff4d00"], behavior: "LIQUID", category: "liquids", density: 2725, viscosity: 0.8, temp: 1200, tempLow: 800, stateLow: ["basalt", "basalt", "rock", "tuff"], glow: true,
-  reactions: { water: { elem1: "rock", elem2: "steam" }, ice: { elem1: "rock", elem2: "steam" } }, desc: "Molten rock." });
+  reactions: { water: { elem1: "basalt", elem2: "steam", func: quench }, ice: { elem1: "basalt", elem2: "steam", func: quench } }, desc: "Molten rock." });
 def("slime", { color: "#81cf63", behavior: "LIQUID", category: "liquids", viscosity: 0.9, density: 1450, tempHigh: 120, stateHigh: "steam", tempLow: 0, stateLow: "frozen_slime", stain: true });
 def("frozen_slime", { color: "#9ae0d4", behavior: "WALL", temp: -5, tempHigh: 2, stateHigh: "slime" });
 def("cement", { color: "#b5b5b5", behavior: "LIQUID", category: "liquids", viscosity: 0.85, density: 1440, tempHigh: 1550, stateHigh: "magma", tempLow: -10, stateLow: "concrete",
@@ -489,8 +498,8 @@ def("spider", { color: "#2e2e2e", behavior: "CRAWL", category: "life", density: 
 def("web", { color: "#dddddd", behavior: "WALL", density: 50, burn: 80, burnTime: 5, transparent: true, hardness: 0 });
 def("fly", { color: "#4b4b42", behavior: "FLY", category: "life", density: 600, speed: 0.6, tempHigh: 100, stateHigh: "dead_bug", tempLow: -2, stateLow: "dead_bug",
   reactions: { rotten_meat: { elem2: null, chance: 0.05, func(p, n) { if (rand() < 0.3) emit(p, "fly"); else removePixel(n); } }, dead_bug: { elem2: null, chance: 0.05 } } });
-def("firefly", { color: ["#684841", "#d9d950", "#d9d950"], behavior: "FLY", category: "life", density: 600, speed: 0.4, tempHigh: 100, stateHigh: "dead_bug", tempLow: -2, stateLow: "dead_bug",
-  glowLight: true, render(p) { const on = ((tick + p.start * 7) % 60) < 25; return on ? [240, 255, 110] : [104, 72, 65]; } });
+def("firefly", { placeChance: 0.25, color: ["#684841", "#d9d950", "#d9d950"], behavior: "FLY", category: "life", density: 600, speed: 0.4, tempHigh: 100, stateHigh: "dead_bug", tempLow: -2, stateLow: "dead_bug",
+  glowLight: true, onCreate(p) { p.phase = randInt(0, 59); }, render(p) { const on = ((tick + (p.phase ?? 0)) % 60) < 25; return on ? [240, 255, 110] : [104, 72, 65]; } });
 def("bee", { color: "#c4b100", behavior: "FLY", category: "life", density: 600, speed: 0.5, tempHigh: 100, stateHigh: "dead_bug", tempLow: -2, stateLow: "dead_bug",
   render(p) { return (p.x + p.y) % 2 ? [196, 177, 0] : [50, 40, 0]; },
   tick(p) { if (p.pollen && rand() < 0.01) { if (emit(p, "honey", 1, [[0, 1]])) p.pollen = false; } },
@@ -516,15 +525,15 @@ def("rat", { color: ["#a698a9", "#8c7d82", "#ccc3cf"], behavior: "CRAWL", catego
 def("frog", { color: "#607300", behavior: "CRAWL", category: "life", density: 1450, speed: 0.15, tempHigh: 100, stateHigh: "cooked_meat", tempLow: -18, stateLow: "frozen_meat", breakInto: "slime",
   tick(p) { if (rand() < 0.02 && pixelAt(p.x, p.y + 1) !== null) { for (let i = 0; i < 4; i++) if (!tryWalk(p, p.x + (p.dir || 1), p.y - 1)) break; } },
   reactions: { fly: { elem2: null, chance: 0.5 }, firefly: { elem2: null, chance: 0.5 }, ant: { elem2: null, chance: 0.3 }, bee: { elem2: null, chance: 0.3 }, worm: { elem2: null, chance: 0.2 } } });
-def("fish", { color: "#ac8650", behavior: "SWIM", category: "life", density: 1080, speed: 0.5, dryInto: "meat", tempHigh: 120, stateHigh: "cooked_meat", tempLow: -20, stateLow: "frozen_meat", breakInto: "blood",
+def("fish", { placeChance: 0.065, color: ["#ffa83f", "#fff179", "#ff5985"], behavior: "SWIM", category: "life", density: 1080, speed: 0.5, dryInto: "meat", tempHigh: 120, stateHigh: "cooked_meat", tempLow: -20, stateLow: "frozen_meat", breakInto: "blood",
   reactions: { algae: { elem2: null, chance: 0.2 }, worm: { elem2: null, chance: 0.3 }, fly: { elem2: null, chance: 0.3 }, cell: { elem2: null, chance: 0.2 }, dirty_water: { elem1: "rotten_meat", chance: 0.0005 } } });
 def("slug", { color: ["#997e12", "#403314", "#124a44"], behavior: "CRAWL", category: "life", density: 1450, speed: 0.04, climb: true, tempHigh: 90, stateHigh: "slime", tempLow: 5, stateLow: "slime", breakInto: "slime",
   reactions: { salt: { elem1: "slime", chance: 0.2 }, plant: { elem2: null, chance: 0.01 }, lettuce: { elem2: null, chance: 0.05 } } });
 def("snail", { color: ["#5c3104", "#7a4a1f", "#3d2a14"], behavior: "CRAWL", category: "life", density: 1500, speed: 0.04, climb: true, tempHigh: 90, stateHigh: "slime", breakInto: ["slime", "limestone"],
   reactions: { salt: { elem1: "limestone", chance: 0.1 }, plant: { elem2: null, chance: 0.01 } } });
 def("bone", { color: "#d9d9d9", behavior: "SUPPORT", category: "life", density: 1900, hardness: 0.5, tempHigh: 760, stateHigh: "quicklime", breakInto: ["quicklime", "dust"] });
-def("sapling", { color: "#3e9c3e", behavior: "STURDY", category: "life", density: 1500, tempHigh: 100, stateHigh: "dead_plant", burn: 50, burnTime: 20,
-  tick(p) { if (onSoil(p) && rand() < 0.01) changePixel(p, "tree_branch", false), p.g = randInt(14, 26); }, desc: "Grows into a tree on soil." });
+def("sapling", { placeChance: 0.07, color: "#3e9c3e", behavior: "STURDY", category: "life", density: 1500, tempHigh: 100, stateHigh: "dead_plant", burn: 50, burnTime: 20,
+  tick: seedTick, desc: "Grows into a tree on soil." });
 def("tree_branch", { color: ["#a0522d", "#8b4513"], behavior: "WALL", category: "states", density: 1500, tempHigh: 400, stateHigh: "fire", burn: 3, burnTime: 300, burnInto: ["charcoal", "ash"], breakInto: "sawdust", tick: p => growTree(p, "leaves") });
 def("leaves", { color: ["#00bf00", "#009900", "#00a600"], behavior: "WALL", density: 500, tempHigh: 100, stateHigh: "dead_plant", tempLow: -2, stateLow: "frozen_plant", burn: 30, burnTime: 30, burnInto: "dead_plant", breakInto: "dead_plant" });
 def("pinecone", { color: ["#5c3e33", "#472f27", "#31211b"], behavior: "POWDER", category: "life", density: 500, burn: 20, burnTime: 100, burnInto: "ash",
@@ -558,10 +567,22 @@ def("kelp", { color: ["#0c540c", "#127a2f", "#13692a"], behavior: "WALL", catego
 def("coral", { color: ["#ff7f50", "#ff6f91", "#ffbe4f", "#c86bff"], behavior: "WALL", category: "life", density: 1500, tempHigh: 40, stateHigh: "dead_coral", tempLow: -2, stateLow: "dead_coral",
   tick(p) { if (rand() < 0.003) { const [dx, dy] = pick([[0, -1], [1, -1], [-1, -1], [1, 0], [-1, 0]]); const n = pixelAt(p.x + dx, p.y + dy); if (n && (n.element === "salt_water" || n.element === "water")) { changePixel(n, "coral"); n.c = p.c.slice(); } } } });
 def("dead_coral", { color: "#dacfc4", behavior: "WALL", density: 1500, hardness: 0.3, breakInto: "limestone" });
-def("seeds", { color: ["#359100", "#74b332", "#b9d461", "#dede7a"], behavior: "POWDER", category: "life", density: 1400, tempHigh: 400, stateHigh: "fire", burn: 50, burnTime: 20,
-  tick(p) { if (onSoil(p) && rand() < 0.02) { changePixel(p, "plant", false); p.g = randInt(5, 14); } }, desc: "Plant them in dirt." });
-def("flower_seed", { color: "#0e990e", behavior: "POWDER", category: "life", density: 1400, tempHigh: 400, stateHigh: "fire", burn: 50, burnTime: 20,
-  tick(p) { if (onSoil(p) && rand() < 0.02) { changePixel(p, "plant", false); p.g = randInt(3, 7); } } });
+function sprout(p) {
+  const tree = p.element === "sapling";
+  const length = tree ? randInt(14, 24) : p.element === "flower_seed" ? randInt(3, 7) : randInt(5, 12);
+  changePixel(p, tree ? "tree_branch" : "plant", false);
+  p.g = length;
+}
+function seedTick(p) {
+  if (!onSoil(p)) return;
+  const drop = neighbors4(p).find(q => q.element === "water");
+  if (drop) removePixel(drop);
+  if (drop || rand() < (p.element === "sapling" ? 0.018 : 0.04)) sprout(p);
+}
+def("seeds", { placeChance: 0.2, color: ["#359100", "#74b332", "#b9d461", "#dede7a"], behavior: "POWDER", category: "life", density: 1400, tempHigh: 400, stateHigh: "fire", burn: 50, burnTime: 20,
+  tick: seedTick, desc: "Plant them in dirt." });
+def("flower_seed", { placeChance: 0.2, color: "#0e990e", behavior: "POWDER", category: "life", density: 1400, tempHigh: 400, stateHigh: "fire", burn: 50, burnTime: 20,
+  tick: seedTick });
 def("petal", { color: ["#ff5b8a", "#ffd23f", "#b48cff"], behavior: "WALL", category: "states", density: 900, tempHigh: 100, stateHigh: "dead_plant", burn: 50, burnTime: 20, breakInto: "dead_plant",
   tick(p) { if (elemAt(p.x, p.y + 1) === null && !neighbors4(p).some(n => n.element === "plant" || n.element === "petal")) BEHAVIORS.POWDER(p); if (rand() < 0.00005) emit(p, "pollen"); } });
 def("pollen", { color: "#ffffa8", behavior: "POWDER", category: "life", density: 100, tempHigh: 400, stateHigh: "fire", burn: 50, burnTime: 20,
@@ -1001,7 +1022,7 @@ def("emp_bomb", { color: "#418273", category: "weapons", density: 1400,
     for (let i = 0; i < 20; i++) emit({ x: x0, y: y0 }, "electric");
   } });
 def("nitro", { color: "#47c900", behavior: "LIQUID", category: "weapons", density: 1600, burn: 100, burnTime: 1, burnInto: "explosion", breakInto: "explosion", conduct: 1, onCharge: explodeNow,
-  tick(p) { const below = pixelAt(p.x, p.y + 1); if (below === null) p.fall = (p.fall || 0) + 1; else { if (p.fall > 8 && below.element !== "nitro") { explodePixel(p); return; } p.fall = 0; } }, desc: "Explodes on impact." });
+  tick(p) { const below = pixelAt(p.x, p.y + 1); if (below === null) p.fall = (p.fall || 0) + 1; else { if (p.fall > 8 && below?.element !== "nitro") { explodePixel(p); return; } p.fall = 0; } }, desc: "Explodes on impact." });
 def("greek_fire", { color: ["#4a4a35", "#5e4f3a"], behavior: "LIQUID", category: "weapons", density: 1300, burn: 100, burnTime: 600, burnInto: null, noExtinguish: true, burnTemp: 900, tempHigh: 100, stateHigh: "fire", viscosity: 0.3 });
 // Fireball: a burning rock that falls like a powder, sheds flames, and explodes (radius 8)
 // when it lands on anything that isn't a gas. Water cools it into rock.
@@ -1107,7 +1128,13 @@ def("nitrogen", { color: "#b8d1d4", behavior: "GAS", rise: 0, category: "gases",
 def("helium", { color: "#a69494", behavior: "GAS", rise: 0.8, category: "gases", density: 0.18, conduct: 0.3, render(p) { return p.charge || p.chargeCD ? [255, 120, 80] : p.c; } });
 def("carbon_dioxide", { color: "#2f2f2f", behavior: "GAS", rise: -0.4, category: "gases", density: 1.98, tempLow: -78, stateLow: "dry_ice", extinguish: true,
   reactions: { plant: { elem1: "oxygen", chance: 0.05 }, water: { elem1: null, elem2: "seltzer", chance: 0.1 } } });
-def("bubble", { color: "#afc7fa", behavior: "GAS", rise: 0.8, category: "gases", density: 1.2, tick(p) { const a = pixelAt(p.x, p.y - 1); if (!a && !neighbors4(p).some(n => E(n).state === "liquid") && rand() < 0.05) removePixel(p); },
+def("bubble", { placeChance: 0.2, color: "#afdbff", behavior: "GAS", rise: 0.8, category: "gases", density: 1.2,
+  tick(p) {
+    const a = pixelAt(p.x, p.y - 1);
+    if (a && E(a).state === "liquid" && !a.drag && a._r === undefined) {
+      if (rand() < 0.56) swapPixels(p, a);
+    } else if (!a && rand() < 0.12) removePixel(p);
+  },
   reactions: { fire: { elem1: null } } });
 def("ammonia", { color: "#bab6a9", behavior: "GAS", rise: 0.2, category: "gases", density: 0.73, burn: 20, tempLow: -33, stateLow: "water", reactions: { plant: { elem2: "plant", func(p, n) { n.g = (n.g || 0) + 3; removePixel(p); }, chance: 0.1 } } });
 def("propane", { color: "#cfcfcf", behavior: "GAS", rise: -0.2, category: "gases", density: 2.0, burn: 100, burnTime: 5, burnInto: ["fire", "carbon_dioxide"], fireColor: ["#00ffff", "#00b8ff"], tempHigh: 470, stateHigh: "fire" });
@@ -1124,21 +1151,25 @@ def("fragrance", { color: "#967bb6", behavior: "GAS", rise: 0.1, category: "gase
 def("ozone", { color: "#80a4ff", behavior: "GAS", rise: 0.2, category: "gases", density: 2.14, tick(p) { if (rand() < 0.0005) changePixel(p, "oxygen"); } });
 function cloudTick(spawn, ch) {
   return function (p) {
-    if (rand() < 0.15) { const dx = randInt(-1, 1), dy = rand() < 0.1 ? randInt(-1, 1) : 0; tryWalk(p, p.x + dx, p.y + dy); }
+    // Clouds drift along a band instead of flattening against the ceiling.
+    if (rand() < 0.045) {
+      const dx = Math.sin(tick / 140) > 0 ? 1 : -1;
+      if (isEmpty(p.x + dx, p.y)) movePixel(p, p.x + dx, p.y);
+    }
     if (spawn && rand() < ch && isEmpty(p.x, p.y + 1)) {
       if (spawn === "lightning") { if (rand() < 0.03) createPixel("lightning", p.x, p.y + 1); else createPixel("water", p.x, p.y + 1); }
       else createPixel(spawn, p.x, p.y + 1);
     }
   };
 }
-def("cloud", { movable: true, color: ["#d5dce6", "#e1e6ed"], category: "gases", state: "gas", density: 0.4, tick: cloudTick(null), tempLow: 0, stateLow: "snow_cloud", tempHigh: 100, stateHigh: "steam" });
-def("rain_cloud", { movable: true, color: ["#636b78", "#535a66"], category: "gases", state: "gas", density: 0.5, tick: cloudTick("water", 0.008), tempLow: 0, stateLow: "snow_cloud" });
-def("snow_cloud", { movable: true, color: ["#7e8691", "#bcc3cd"], category: "gases", state: "gas", density: 0.55, temp: -10, tick: cloudTick("snow", 0.008), tempHigh: 30, stateHigh: "rain_cloud" });
-def("hail_cloud", { movable: true, color: ["#7e8691", "#a4b1bf"], category: "gases", state: "gas", density: 0.6, temp: -10, tick: cloudTick("hail", 0.006) });
+def("cloud", { ignoreAir: true, movable: true, color: ["#d5dce6", "#e1e6ed"], category: "gases", state: "gas", density: 0.4, tick: cloudTick("water", 0.003), tempLow: 0, stateLow: "snow_cloud", tempHigh: 100, stateHigh: "steam" });
+def("rain_cloud", { ignoreAir: true, movable: true, color: ["#8096c8", "#586a99"], category: "gases", state: "gas", density: 0.5, tick: cloudTick("water", 0.035), tempLow: 0, stateLow: "snow_cloud" });
+def("snow_cloud", { ignoreAir: true, movable: true, color: ["#7e8691", "#bcc3cd"], category: "gases", state: "gas", density: 0.55, temp: -10, tick: cloudTick("snow", 0.025), tempHigh: 30, stateHigh: "rain_cloud" });
+def("hail_cloud", { ignoreAir: true, movable: true, color: ["#7e8691", "#a4b1bf"], category: "gases", state: "gas", density: 0.6, temp: -10, tick: cloudTick("hail", 0.006) });
 def("hail", { color: "#c5e9f0", behavior: "POWDER", category: "states", density: 850, temp: -10, tempHigh: 10, stateHigh: "water" });
-def("thunder_cloud", { movable: true, color: ["#3a3d47", "#2d3038"], category: "gases", state: "gas", density: 0.6, tick: cloudTick("lightning", 0.01) });
-def("acid_cloud", { movable: true, color: ["#637865", "#4c5c4e"], category: "gases", state: "gas", density: 0.6, tick: cloudTick("acid", 0.006) });
-def("fire_cloud", { movable: true, color: ["#8a4b30", "#5c3826"], category: "gases", state: "gas", density: 0.6, tick: cloudTick("fire", 0.02) });
+def("thunder_cloud", { ignoreAir: true, movable: true, color: ["#3a3d47", "#2d3038"], category: "gases", state: "gas", density: 0.6, tick: cloudTick("lightning", 0.01) });
+def("acid_cloud", { ignoreAir: true, movable: true, color: ["#637865", "#4c5c4e"], category: "gases", state: "gas", density: 0.6, tick: cloudTick("acid", 0.006) });
+def("fire_cloud", { ignoreAir: true, movable: true, color: ["#8a4b30", "#5c3826"], category: "gases", state: "gas", density: 0.6, tick: cloudTick("fire", 0.02) });
 def("color_smoke", { color: ["#ff5555", "#ffaa55", "#ffff55", "#55ff55", "#55ffff", "#5555ff", "#ff55ff"], behavior: "GAS", rise: 0.3, category: "gases", density: 1.1, tick: fade(0.004) });
 def("spray_paint", { color: ["#ff0000", "#00ff00", "#0000ff"], behavior: "GAS", rise: -0.2, category: "gases", density: 1.3,
   tick(p) { const n = neighbors4(p).find(n => n.element !== "spray_paint" && E(n).state !== "gas"); if (n) { n.c = parseColor(UI.paintColor); n.painted = true; removePixel(p); } else if (rand() < 0.01) removePixel(p); },

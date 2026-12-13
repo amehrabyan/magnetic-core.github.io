@@ -15,7 +15,7 @@ let tick = 0;
 let explosionQueue = [];
 const settings = {
   tps: 30, view: 1, units: "C", airTemp: 20, airDensity: 1.225, absZero: -273.15, heatLoss: false, burning: true,
-  border: "solid", bg: "#000000", fancy: true, canvasSize: "medium", resetWarning: true, invertScroll: true, showTicks: false, limitless: false,
+  border: "solid", bg: "#0c1020", fancy: true, canvasSize: "medium", resetWarning: true, invertScroll: true, showTicks: false, limitless: false,
   pixelSize: 6,
 };
 
@@ -108,7 +108,7 @@ function changePixel(p, name, changeTemp = true) {
   if (changeTemp && e.temp !== undefined) p.temp = e.temp;
   if (e.burning) { p.burning = true; p.burnStart = tick; }
   else if (p.burning && !e.burn) { p.burning = false; }
-  for (const k of ["g", "dir", "dx", "dy", "panic", "life", "clone", "dead", "h", "fuel", "launched"]) delete p[k];
+  for (const k of ["g", "dir", "dx", "dy", "panic", "life", "clone", "dead", "h", "fuel", "launched", "flow", "drop", "painted"]) delete p[k];
   if (e.properties) Object.assign(p, structuredClone(e.properties));
   if (e.onCreate && old !== name) e.onCreate(p);
 }
@@ -203,7 +203,11 @@ function tryMove(p, x, y) {
   if (!t) { movePixel(p, x, y); return true; }
   if (tryReact(p, t)) return true;
   const e = E(p), te = E(t);
-  if (e !== te && te.movable && DENSITY_SWAPS[e.state]?.[te.state] && e.density >= te.density) {
+  if (y > p.y && !t.drag && t._r === undefined && te.movable && te.name === "ice" && e.state === "liquid" && e.density > te.density) {
+    swapPixels(p, t);
+    return true;
+  }
+  if (y > p.y && !t.drag && t._r === undefined && e !== te && te.movable && DENSITY_SWAPS[e.state]?.[te.state] && e.density > te.density) {
     if (rand() < (e.density - te.density) / (e.density + te.density)) { swapPixels(p, t); return true; }
   }
   return false;
@@ -242,12 +246,43 @@ const BEHAVIORS = {
     tryMove(p, p.x, p.y + 1);
   },
   LIQUID(p, e) {
-    const viscMove = e.viscosity === undefined || rand() * 100 < 100 / Math.pow(e.viscosity, 0.25);
-    const downs = viscMove ? shuffle([1, 0, -1]) : [0];
-    for (const dx of downs) if (tryMove(p, p.x + dx, p.y + 1)) return;
-    if (!viscMove) return;
-    const dir = rand() < 0.5 ? 1 : -1;
-    if (!tryMove(p, p.x + dir, p.y)) tryMove(p, p.x - dir, p.y);
+    // A stream stays together in free fall. Only accelerate into empty cells
+    // so even a one-cell ledge or reactive surface always gets a contact.
+    const thin = !e.viscosity || e.viscosity <= 1;
+    const below = isEmpty(p.x, p.y + 1);
+    if (tryMove(p, p.x, p.y + 1)) {
+      if (below && thin) {
+        p.drop = (p.drop || 0) + 1;
+        if (p.drop >= 3 && isEmpty(p.x, p.y + 1)) movePixel(p, p.x, p.y + 1);
+      }
+      return;
+    }
+    if (p.drop >= 4 && p.element === "water") p.splash = tick;
+    p.drop = 0;
+    if (!thin && rand() > Math.pow(e.viscosity, -0.25)) return;
+    const dir = p.flow || (rand() < 0.5 ? 1 : -1);
+    if (tryMove(p, p.x + dir, p.y + 1) || tryMove(p, p.x - dir, p.y + 1)) return;
+    const pressure = elemAt(p.x, p.y - 1) === p.element;
+    for (let side = 0; side < 2; side++) {
+      const d = side ? -dir : dir;
+      const x = p.x;
+      // A shallow puddle should come to rest. On a flat surface it spreads
+      // only under pressure or towards a nearby drop, not forever.
+      if (thin && !pressure && isEmpty(x + d, p.y)) {
+        let distance = 1;
+        while (distance <= 4 && isEmpty(x + d * distance, p.y) && !isEmpty(x + d * distance, p.y + 1)) distance++;
+        if (distance > 4 || !isEmpty(x + d * distance, p.y)) continue;
+      }
+      if (tryMove(p, x + d, p.y)) {
+        if (p.del || p.element !== e.name || p.x !== x + d) return;
+        p.flow = d;
+        // Stop at the first drop. Never jump across a barrier or another fluid.
+        for (let i = 1; thin && i < (pressure ? 2 : 4) && !isEmpty(p.x, p.y + 1) && isEmpty(p.x + d, p.y); i++) {
+          movePixel(p, p.x + d, p.y);
+        }
+        return;
+      }
+    }
   },
   GAS(p) {
     shuffle(adjShuffle);
@@ -352,6 +387,21 @@ function doHeat(p, e) {
     if (!n || n.temp === p.temp) continue;
     const ne = E(n);
     if (ne.insulate) continue;
+    // Resolve the contact before heat exchange can boil the drop or freeze
+    // the melt. This also covers stationary and side-by-side pixels.
+    if ((e.name === "magma" && (ne.name === "water" || ne.name === "ice")) ||
+        (ne.name === "magma" && (e.name === "water" || e.name === "ice"))) {
+      tryReact(p, n);
+      return;
+    }
+    // Slow the exchange through ice so it bobs to the surface before melting.
+    if (e.name === "ice" || ne.name === "ice") {
+      const delta = (p.temp - n.temp) * 0.008;
+      if (e.fixedTemp === undefined) p.temp -= delta;
+      if (ne.fixedTemp === undefined) n.temp += delta;
+      tempCheck(n);
+      continue;
+    }
     const avg = (p.temp + n.temp) / 2;
     p.temp = avg; n.temp = avg;
     if (ne.fixedTemp !== undefined) n.temp = ne.fixedTemp;
@@ -363,7 +413,8 @@ function tempCheck(p) {
   if (p.del) return;
   if (p.temp < settings.absZero) p.temp = settings.absZero;
   const e = E(p);
-  if (e.tempHigh !== undefined && p.temp >= e.tempHigh) toState(p, e.stateHigh);
+  if (e.name === "sand" && p.temp >= 700 && p.temp < e.tempHigh) toState(p, "sandstone");
+  else if (e.tempHigh !== undefined && p.temp >= e.tempHigh) toState(p, e.stateHigh);
   else if (e.tempLow !== undefined && p.temp <= e.tempLow) toState(p, e.stateLow);
 }
 function toState(p, s) {
@@ -406,8 +457,8 @@ function updatePixel(p) {
   p.done = tick;
   if (e.tick) { e.tick(p, e); if (p.del || p.element !== e.name) return; }
   // grouped pixels move as one structure (see moveRelations) instead of on their own
-  if (e.behavior && p._r === undefined) { BEHAVIORS[e.behavior](p, e); if (p.del) return; }
-  if (e.movable && e.state === "gas") { doAirDensity(p, e); if (p.del) return; }
+  if (e.behavior && p._r === undefined && !p.drag) { BEHAVIORS[e.behavior](p, e); if (p.del || p.element !== e.name) return; }
+  if (e.movable && e.state === "gas") { doAirDensity(p, e); if (p.del || p.element !== e.name) return; }
   if (p.burning) { doBurning(p, e); if (p.del || p.element !== e.name) return; }
   if (!e.insulate || e.fixedTemp !== undefined) doHeat(p, e);
   tempCheck(p);
@@ -419,6 +470,14 @@ function updatePixel(p) {
 // ticks (start === tick) sits still for its first tick.
 function step() {
   if (pixels.some(p => p.del)) pixels = pixels.filter(p => !p.del);
+  // Empty space propagates up a falling stream in the same tick. Otherwise
+  // the shuffled update order treats other falling drops as solid ledges.
+  if (pixels.some(p => p.element === "water")) {
+    for (let i = grid.length - W - 1; i >= 0; i--) {
+      const p = grid[i];
+      if (p?.element === "water" && !grid[i + W] && p.start !== tick && !p.drag && p._r === undefined) updatePixel(p);
+    }
+  }
   const list = shuffle(pixels.slice());
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
@@ -477,7 +536,7 @@ function explodeAt(cx, cy, r, fire = "fire", heat) {
 }
 
 // ---------- serialization (undo / saves) ----------
-const SAVE_KEYS = ["element", "x", "y", "temp", "c", "burning", "burnStart", "charge", "chargeCD", "g", "dir", "dx", "dy", "clone", "h", "dead", "panic", "life", "alt", "painted", "_r"];
+const SAVE_KEYS = ["element", "x", "y", "temp", "c", "burning", "burnStart", "charge", "chargeCD", "g", "dir", "dx", "dy", "clone", "h", "dead", "panic", "life", "alt", "painted", "phase", "start", "_r"];
 function serialize() {
   return {
     W, H, tick,
@@ -494,7 +553,7 @@ function deserialize(s) {
   for (const o of s.p) {
     if (!elements[o.element] || !inBounds(o.x, o.y) || grid[o.x + o.y * W]) continue;
     const p = Object.assign({ start: tick - 1 }, o);
-    if (p.burning) p.burnStart = tick;
+    if (p.burning) p.burnStart ??= tick;
     grid[p.x + p.y * W] = p;
     pixels.push(p);
     if (p._r !== undefined && typeof relations !== "undefined") { if (!relations.has(p._r)) relations.set(p._r, new Set()); relations.get(p._r).add(p); nextRelation = Math.max(nextRelation, p._r + 1); }

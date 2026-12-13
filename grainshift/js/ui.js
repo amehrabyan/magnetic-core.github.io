@@ -9,7 +9,7 @@ const CANVAS_SIZES = { tiny: 12, small: 8, medium: 6, wide: 6, large: 4 };
 const SLOTS = 12;
 
 const UI = {
-  current: "sand", category: "land", mouseSize: 5, paintColor: "#ff0000", replace: false, shift: false,
+  current: "sand", category: "land", mouseSize: 7, preferredSize: 7, paintColor: "#ff0000", replace: false, shift: false,
   mouse: { x: -1, y: -1, down: false, button: 0, lastX: null, lastY: null, inside: false, lineStart: null },
   undo: [], redo: [], modalOpen: false, wasPaused: false, paused: false, hiding: false,
   dragging: null, prevElement: null, storedElement: null,
@@ -21,7 +21,7 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const off = document.createElement("canvas");
 const offCtx = off.getContext("2d");
-let imageData, buf32;
+let imageData, buf32, sky, waterDepth;
 
 // ---------- setup ----------
 const SETTINGS_VERSION = 2;
@@ -33,16 +33,15 @@ function loadSettings() {
 }
 function saveSettings() { try { localStorage.setItem("sbx_settings", JSON.stringify(Object.assign({}, settings, { version: SETTINGS_VERSION }))); } catch (e) { } }
 
-// Same sizing as the original: ~90% of the window wide (max 1002px), ~67.5% tall (max 500px).
+// Fit the brush, tools and first palette rows alongside the drawing area.
 function canvasDims() {
   let ps = CANVAS_SIZES[settings.canvasSize] || 6;
   const iw = window.innerWidth, ih = window.innerHeight - document.querySelector(".mode-bar").offsetHeight;
   let w, h;
-  if (iw < 700) { ps = Math.max(2, ps - 1); w = Math.ceil(iw / ps) * ps; h = Math.ceil(ih * 0.6 / ps) * ps; }
-  else { w = Math.ceil(iw * 0.9 / ps) * ps; h = Math.ceil(ih * 0.675 / ps) * ps; }
-  if (w > 1002) w = 1002;
-  if (iw > 1000 && h > 500) h = 500;
-  if (settings.canvasSize === "wide") { h = ih / 1.6; w = iw - 10; }
+  if (iw < 700) ps = Math.max(2, ps - 1);
+  w = Math.min(1120, iw - (iw < 700 ? 8 : 32));
+  h = Math.max(216, Math.min(580, ih - (iw < 700 ? 344 : 279)));
+  if (settings.canvasSize === "wide") { h = Math.max(216, ih / 1.6); w = iw - 10; }
   w = Math.min(w, iw);
   return { ps, gw: Math.max(10, Math.floor(w / ps) - 1), gh: Math.max(10, Math.floor(h / ps) - 1) };
 }
@@ -57,10 +56,20 @@ function setupCanvas(keep) {
 function sizeCanvasToGrid() {
   const ps = settings.pixelSize;
   canvas.width = W * ps; canvas.height = H * ps;
-  canvas.style.width = Math.min(W * ps, window.innerWidth) + "px";
+  canvas.style.width = W * ps + "px";
+  playground.style.setProperty("--board", W * ps + "px");
   off.width = W; off.height = H;
   imageData = offCtx.createImageData(W, H);
   buf32 = new Uint32Array(imageData.data.buffer);
+  waterDepth = new Uint8Array(W * H);
+  sky = new Uint32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    sky.fill(pack(mix([10, 13, 28], [26, 35, 65], y / H)), y * W, (y + 1) * W);
+  }
+  for (let i = 0; i < W * H / 172; i++) {
+    const index = Math.floor(Math.abs(Math.sin(i * 177.31)) * 144427) % sky.length;
+    sky[index] = pack(i % 5 ? [36, 45, 73] : [55, 62, 94]);
+  }
 }
 
 // ---------- rendering ----------
@@ -77,7 +86,28 @@ function pixelColor(p, e) {
   const v = settings.view;
   if (v === 2) return thermalColor(p.temp);
   if (p.con && p.element === "fuse") return p.con.c;
-  let c = v === 3 ? (p.painted ? p.c : e._colors[0]) : (e.render ? e.render(p) : p.c);
+  let c = p.painted ? p.c : v === 3 ? e._colors[0] : e.render ? e.render(p) : p.c;
+  if (settings.fancy && v === 1 && !p.painted) {
+    if (p.element === "water") {
+      const depth = waterDepth[p.x + p.y * W];
+      const ripple = Math.sin(p.x * .51 - tick * .18 + p.y * .37);
+      if (p.drop >= 2) {
+        const edge = isEmpty(p.x - 1, p.y) || isEmpty(p.x + 1, p.y);
+        const shimmer = Math.sin(p.y * .8 - tick * 1.5 + p.x * 1.9);
+        c = mix([24, 116, 234], [152, 246, 255], (edge ? .7 : .28) + .22 * shimmer);
+      } else if (!depth) c = mix([43, 180, 252], [158, 247, 255], .48 + .48 * ripple);
+      else c = mix([34, 158 + 7 * ripple, 245], [24, 58, 159], Math.min(1, depth / 22));
+    } else if (p.element === "magma") {
+      const wave = Math.sin(p.x * .47 + tick * .11 + Math.cos(p.y * .53 + tick * .03)) +
+        .67 * Math.cos(p.y * .72 - tick * .12 + Math.sin(p.x * .42));
+      c = mix([211, 41, 28], [255, 192, 39], .46 + wave * .22 + (c[1] - 102) / 250);
+      if (isEmpty(p.x, p.y - 1)) c = [255, 204 + 38 * wave, 80];
+    } else if (p.element === "steam") {
+      c = mix(c, [83, 112, 161], .32 + .16 * Math.sin(p.y + tick * .18));
+    } else if (p.temp > 350 && e.state === "solid" && !p.burning) {
+      c = mix(c, [255, 86, 24], clamp((p.temp - 350) / 850, 0, .82));
+    }
+  }
   if (p.charge && !e.render) c = mix(c, [255, 255, 0], 0.5);
   if (v !== 3 && p.burning && !e.isFire) c = mix(c, rand() < 0.5 ? [255, 120, 0] : [255, 60, 0], 0.35);
   return c;
@@ -88,15 +118,39 @@ function render() {
   if (view === 4) {
     const d = imageData.data;
     for (let i = 0; i < d.length; i += 4) { d[i] *= 0.88; d[i + 1] *= 0.88; d[i + 2] *= 0.88; }
-  } else buf32.fill(pack(parseColor(settings.bg)));
-  const glows = [];
+  } else if (view === 1 && settings.fancy && settings.bg === "#0c1020") buf32.set(sky);
+  else buf32.fill(pack(parseColor(settings.bg)));
+  const fancy = settings.fancy && view === 1;
+  if (fancy) {
+    for (let i = W; i < grid.length; i++) {
+      const above = grid[i - W];
+      waterDepth[i] = above && (above.element === "water" || above.element === "bubble" || E(above).category === "life")
+        ? Math.min(waterDepth[i - W] + 1, 255) : 0;
+    }
+  }
+  const glows = [], fish = [];
+  let visibleCount = 0;
   for (let i = 0; i < pixels.length; i++) {
     const p = pixels[i];
     if (p.del) continue;
     const e = elements[p.element];
+    visibleCount++;
     const c = pixelColor(p, e);
     buf32[p.x + p.y * W] = pack(c);
-    if (settings.fancy && view === 1 && (e.glow || (e.glowLit && tick - (p.lit ?? -99) < 8) || (e.glowCharged && (p.charge || p.chargeCD)) || (e.glowLight && c[1] > 200))) glows.push(p, c);
+    if (fancy && p.element === "fish") fish.push(p);
+    if (fancy && p.element === "magma" && isEmpty(p.x, p.y - 1)) {
+      const age = (tick + p.x * 31) % 83;
+      const x = p.x + Math.round(1.5 * Math.sin(age * .31));
+      const y = p.y - 1 - Math.floor(age * .6);
+      if (age < 17 && isEmpty(x, y)) buf32[x + y * W] = pack([255 - age * 7, 166 - age * 8, 42]);
+    }
+    if (fancy && p.element === "water" && tick - p.splash < 8) {
+      const age = tick - p.splash;
+      const y = p.y - Math.round(1 + age * (7 - age) * .25);
+      const x = p.x + (p.flow || 1) * Math.ceil(age / 2);
+      if (isEmpty(x, y)) buf32[x + y * W] = pack([123, 230, 255]);
+    }
+    if (fancy && (e.glow || (e.glowLit && tick - (p.lit ?? -99) < 8) || (e.glowCharged && (p.charge || p.chargeCD)) || (e.glowLight && c[1] > 200))) glows.push(p, c);
   }
   // soft "+" glow around glowing pixels
   for (let i = 0; i < glows.length; i += 2) {
@@ -109,6 +163,17 @@ function render() {
       buf32[j] = pack([r + (c[0] - r) * 0.45, g + (c[1] - g) * 0.45, b + (c[2] - b) * 0.45]);
     }
   }
+  // A tail makes the direction of each swimmer visible without giving
+  // it extra collision cells. Only paint over water in the normal view.
+  for (const p of fish) {
+    const d = p.dir || 1;
+    const wave = (tick + p.y) % 12 < 6 ? -1 : 1;
+    for (const [dx, dy] of [[1, 0], [2, wave]]) {
+      const x = p.x - d * dx, y = p.y + dy;
+      if (elemAt(x, y) === "water" && !pixelAt(x, y).painted) buf32[x + W * y] = pack(p.c);
+    }
+  }
+  UI.visibleCount = visibleCount;
   offCtx.putImageData(imageData, 0, 0);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(off, 0, 0, canvas.width, canvas.height);
@@ -127,7 +192,11 @@ function drawCursor() {
   const [x0, y0, x1, y1] = brushBounds(m.x, m.y);
   ctx.strokeStyle = "rgba(255,255,255,0.75)";
   ctx.lineWidth = 1;
-  ctx.strokeRect(x0 * ps + 0.5, y0 * ps + 0.5, (x1 - x0 + 1) * ps - 1, (y1 - y0 + 1) * ps - 1);
+  if (UI.current === "water" && UI.mouseSize >= 5 && !(m.down && m.button === 2)) {
+    ctx.beginPath();
+    ctx.arc((m.x + .5) * ps, (m.y + .5) * ps, UI.mouseSize * ps / 2, 0, 2 * Math.PI);
+    ctx.stroke();
+  } else ctx.strokeRect(x0 * ps + 0.5, y0 * ps + 0.5, (x1 - x0 + 1) * ps - 1, (y1 - y0 + 1) * ps - 1);
   if (UI.sizeChangedAt && performance.now() - UI.sizeChangedAt < 1000) {
     const txt = String(UI.mouseSize);
     const tx = UI.mouseSize < 5 ? x0 * ps - txt.length * 9 : (x0 + x1 + 1) / 2 * ps, ty = UI.mouseSize < 5 ? y0 * ps - 4 : (y0 + y1 + 1) / 2 * ps;
@@ -181,31 +250,80 @@ function applyStroke(pts, name, first) {
   }
   if (name === "debug") { if (first) { const p = pixelAt(lx, ly); if (p) showPixelInfo(p); } UI.mouse.down = false; return; }
   if (["drag", "ruler", "select", "copy", "cut", "paste"].includes(name)) return;
-  if (e.placeOnce) { if (first || tick % 6 === 0) e.onPlace(lx, ly); return; }
+  if (e.placeOnce) { if (first) e.onPlace(lx, ly); return; }
   // some elements (bombs, lightning) can only be placed every few ticks with a 1-pixel brush
   if (e.cooldown && (UI.mouseSize === 1 || e.tool) && !UI.paused) {
-    if (tick - (UI.lastPlace ?? -999) < e.cooldown) return;
+    if (UI.lastPlaced === name && tick >= UI.lastPlace && tick - UI.lastPlace < e.cooldown) return;
     pts = [pts[pts.length - 1]];
   }
-  UI.lastPlace = tick;
+  UI.lastPlace = tick; UI.lastPlaced = name;
   const done = new Set();
   const chance = e.placeChance ?? 1;
   const mixList = [];
+  const blocked = new Map(), placed = new Set();
+  let touched = false;
+  const pour = e.behavior === "LIQUID" || e.behavior === "POWDER";
+  const aquatic = e.behavior === "SWIM" || ["bubble", "kelp", "coral", "algae", "ice"].includes(name);
+  const place = (x, y) => {
+    const np = createPixel(name, x, y);
+    if (!np) return;
+    // Keep a held stream connected to the cells already falling below it.
+    if (name === "water" && !first && !UI.paused) {
+      np.start = tick - 1;
+      np.drop = 3;
+    }
+    if (UI.elementProp) Object.assign(np, structuredClone(UI.elementProp));
+    else if (name === "plant") np.g = randInt(3, 8);
+    placed.add(x);
+  };
   for (const [cx, cy] of pts) brushCells(cx, cy, (x, y) => {
     const k = x + y * W;
+    if (name === "water" && UI.mouseSize >= 5 && (x - cx) ** 2 + (y - cy) ** 2 > (UI.mouseSize / 2) ** 2) return;
     if (done.has(k)) return;
     done.add(k);
     const p = grid[k];
+    if (p) touched = true;
     if (name === "mix") { if (p && ((E(p).movable && !E(p).noMix) || UI.shift)) mixList.push(p); return; }
     if (name === "lookup") { if (p) UI.lookupSet.add(p.element); return; }
     if (name === "group" || name === "ungroup") { if (p) UI.editing.add(p); return; }
     // tools act on existing pixels; fire, plasma, cold fire and bless also place into empty cells
-    if (e.toolFn && (e.tool || (e.canPlace && p))) { if (p && !UI.replace) e.toolFn(p); if (e.tool || !UI.replace) return; }
-    if (UI.mouseSize > 1 && chance < 1 && rand() > chance) return;
-    if (!p) { const np = createPixel(name, x, y); if (np && UI.elementProp) Object.assign(np, structuredClone(UI.elementProp)); }
-    else if (UI.replace && !(p.element === name && p.start >= tick - 1)) { removePixel(p); const np = createPixel(name, x, y); if (np && UI.elementProp) Object.assign(np, structuredClone(UI.elementProp)); }
-    else if (e.extinguish && p.burning && !elements[p.element].burning) p.burning = false;
+    if (e.tool || (e.canPlace && p && !UI.replace)) {
+      if (p && e.toolFn) e.toolFn(p);
+      return;
+    }
+    if (UI.mouseSize > 1 && chance < 1 && (x !== cx || y !== cy) && rand() > chance) return;
+    if (!p) place(x, y);
+    else if ((UI.replace && !(p.element === name && p.start >= tick - 1)) ||
+        (aquatic && ["water", "salt_water", "dirty_water"].includes(p.element))) {
+      removePixel(p);
+      place(x, y);
+    } else if (!UI.replace) {
+      if (e.extinguish && p.burning && !E(p).burning) p.burning = false;
+      if (name === "water" && (p.element === "sand" || p.element === "dirt")) {
+        changePixel(p, p.element === "sand" ? "wet_sand" : "mud");
+        placed.add(x);
+      } else if (name === "water" && ["seeds", "flower_seed", "sapling"].includes(p.element) && onSoil(p)) {
+        sprout(p);
+        placed.add(x);
+      } else if (pour) blocked.set(x, Math.min(y, blocked.get(x) ?? y));
+    }
   });
+  // Pour onto the surface if the whole brush column is submerged. Respect
+  // solid ceilings when drawing inside a pool and never delete a container.
+  for (const [x, top] of blocked) {
+    if (placed.has(x)) continue;
+    let y = top;
+    const liquid = pixelAt(x, y) && E(pixelAt(x, y)).state === "liquid";
+    while (y >= 0 && pixelAt(x, y)) {
+      if (liquid && E(pixelAt(x, y)).state === "solid") break;
+      y--;
+    }
+    if (isEmpty(x, y)) place(x, y);
+  }
+  if (first && !placed.size) {
+    if (e.tool && !touched) showBrushMessage("Use this tool on existing pixels.");
+    else if (!e.tool && !e.canPlace && touched && !UI.replace) showBrushMessage("No space here. Try Replace to paint over pixels.");
+  }
   // Mix swaps random pairs of the pixels under the brush
   while (mixList.length > 1) {
     const a = mixList.splice(Math.floor(rand() * mixList.length), 1)[0];
@@ -243,10 +361,11 @@ function endDrag() {
 // Runs once per tick (also while paused), like the original's mouse handling.
 function strokeTick() {
   const m = UI.mouse;
-  if (!m.down || m.lineStart) return;
+  if (!m.down || m.lineStart || m.toolOnly) return;
   const name = m.button === 2 ? "erase" : UI.current;
   if (name === "drag") { dragTick(); return; }
   const first = m.lastX === null;
+  if (UI.paused && !elements[name].tool && m.x === m.lastX && m.y === m.lastY) return;
   applyStroke(first ? [[m.x, m.y]] : linePoints(m.lastX, m.lastY, m.x, m.y), name, first);
   m.lastX = m.x; m.lastY = m.y;
 }
@@ -314,7 +433,7 @@ function rotateStamp(cw) {
   if (!st) return;
   const w = st.length, h = st[0].length, out = [];
   for (let y = 0; y < h; y++) { const col = []; for (let x = 0; x < w; x++) col.push(cw ? st[x][h - 1 - y] : st[w - 1 - x][y]); out.push(col); }
-  UI.placingStamp = cw ? out.reverse() : out;
+  UI.placingStamp = out;
 }
 function startPaste() { if (UI.clipboard) UI.placingStamp = UI.clipboard.map(col => col.slice()); }
 
@@ -332,6 +451,7 @@ function toolMouseUp() {
   const name = UI.current;
   if (name === "ruler") UI.ruler = null;
   if (name === "select" && UI.selection) {
+    UI.selection.ex = UI.mouse.x; UI.selection.ey = UI.mouse.y;
     UI.selection.dragging = false;
     if (UI.selection.sx === UI.selection.ex && UI.selection.sy === UI.selection.ey) UI.selection = null;
     updateEditButtons();
@@ -411,12 +531,15 @@ function updateEditButtons() {
 // ---------- input ----------
 function gridPos(ev) {
   const r = canvas.getBoundingClientRect();
-  const ps = r.width / W;
-  return [Math.floor((ev.clientX - r.left) / ps), Math.floor((ev.clientY - r.top) / ps)];
+  return [clamp(Math.floor((ev.clientX - r.left) * W / r.width), 0, W - 1),
+          clamp(Math.floor((ev.clientY - r.top) * H / r.height), 0, H - 1)];
 }
 canvas.addEventListener("contextmenu", ev => ev.preventDefault());
 canvas.addEventListener("pointerdown", ev => {
   ev.preventDefault();
+  if (!ev.isPrimary) return;
+  UI.hiding = false;
+  hideStarters();
   canvas.setPointerCapture(ev.pointerId);
   const [x, y] = gridPos(ev);
   const m = UI.mouse;
@@ -425,12 +548,13 @@ canvas.addEventListener("pointerdown", ev => {
   // right click cancels a pending paste
   if (ev.button === 2 && UI.placingStamp) { UI.placingStamp = null; if (UI.current === "paste") selectElement(UI.prevElement || "sand"); return; }
   if (ev.button === 0 && toolMouseDown(x, y)) { m.down = true; m.button = 0; m.lastX = x; m.lastY = y; m.toolOnly = true; return; }
-  pushUndo();
+  if (ev.button === 2 || !["pick", "lookup", "debug"].includes(UI.current)) pushUndo();
   m.down = true; m.button = ev.button; m.lastX = null; m.lastY = null; m.toolOnly = false;
   if (ev.shiftKey && ev.button === 0 && !elements[UI.current].tool) m.lineStart = [x, y];
   strokeTick();
 });
 canvas.addEventListener("pointermove", ev => {
+  if (!ev.isPrimary) return;
   const [x, y] = gridPos(ev);
   const m = UI.mouse;
   const moved = x !== m.x || y !== m.y;
@@ -440,15 +564,19 @@ canvas.addEventListener("pointermove", ev => {
 });
 function endStroke(ev) {
   const m = UI.mouse;
-  if (ev && ev.clientX !== undefined && m.down) { const [x, y] = gridPos(ev); m.x = x; m.y = y; if (!m.lineStart && !m.toolOnly && UI.current !== "drag") strokeTick(); }
+  if (ev && !ev.isPrimary) return;
+  if (ev && ev.clientX !== undefined && m.down) {
+    const [x, y] = gridPos(ev); m.x = x; m.y = y;
+    if ((x !== m.lastX || y !== m.lastY) && !m.lineStart && !m.toolOnly && UI.current !== "drag") strokeTick();
+  }
   if (m.down && m.lineStart) applyStroke(linePoints(m.lineStart[0], m.lineStart[1], m.x, m.y), UI.current, true);
   const wasDown = m.down;
   m.down = false; m.lineStart = null; m.lastX = null; m.toolOnly = false;
   endDrag();
-  if (wasDown) toolMouseUp();
+  if (wasDown && m.button === 0) toolMouseUp();
 }
 canvas.addEventListener("pointerup", endStroke);
-canvas.addEventListener("pointercancel", endStroke);
+canvas.addEventListener("pointercancel", ev => { if (ev.isPrimary) endStroke(); });
 canvas.addEventListener("pointerleave", () => { if (!UI.mouse.down) UI.mouse.inside = false; });
 let lastScroll = 0;
 canvas.addEventListener("wheel", ev => {
@@ -465,6 +593,7 @@ canvas.addEventListener("wheel", ev => {
 // Sizes go 1, 2, 3, 4, then odd numbers only; capped by the canvas size.
 function checkMouseSize(dir) {
   const before = UI.sizeShown;
+  if (!dir) UI.mouseSize = UI.preferredSize;
   if (UI.mouseSize < 1) UI.mouseSize = 1;
   if (UI.mouseSize % 2 === 0 && UI.mouseSize !== 2 && UI.mouseSize !== 4) UI.mouseSize += dir >= 0 ? 1 : -1;
   // lightning, tornado etc. are limited to a small brush unless "Limitless" is on (tools always are)
@@ -472,9 +601,11 @@ function checkMouseSize(dir) {
   if (e?.maxSize && UI.mouseSize > e.maxSize && !(settings.limitless && !e.tool)) UI.mouseSize = e.maxSize;
   const cap = Math.max(W, H) + (Math.max(W, H) % 2);
   if (UI.mouseSize > cap) UI.mouseSize = cap;
+  if (dir && UI.mouseSize !== before) UI.preferredSize = UI.mouseSize;
   // show the size on the cursor for a second whenever it changes
   if (dir && UI.mouseSize !== before) UI.sizeChangedAt = performance.now();
   UI.sizeShown = UI.mouseSize;
+  document.getElementById("brushSize").textContent = UI.mouseSize;
 }
 function changeSize(d) {
   if (d < 0) UI.mouseSize = UI.shift ? 1 : UI.mouseSize - 1;
@@ -484,13 +615,14 @@ function changeSize(d) {
 function setTps(v) { settings.tps = clamp(parseInt(v) || 30, 1, 1000); saveSettings(); }
 
 document.addEventListener("keyup", ev => { if (ev.key === "Shift") UI.shift = false; });
-window.addEventListener("blur", () => { UI.shift = false; });
+window.addEventListener("blur", () => { UI.shift = false; if (UI.mouse.down) endStroke(); });
 document.addEventListener("keydown", ev => {
   if (playground.hidden) return;
   if (ev.key === "Shift") UI.shift = true;
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT" || ev.target.tagName === "TEXTAREA") { if (ev.key === "Escape") closeModal(); return; }
   const k = ev.key, code = ev.code, ctrl = ev.ctrlKey || ev.metaKey;
-  if (k === "Escape") { closeModal(); return; }
+  if (k === "Escape") { closeModal(); hideStarters(); return; }
+  if (UI.modalOpen) return;
   if (ctrl) {
     const lk = k.toLowerCase();
     if (lk === "z") { ev.preventDefault(); ev.shiftKey ? doRedo() : doUndo(); }
@@ -506,7 +638,6 @@ document.addEventListener("keydown", ev => {
     else if (k === "." && UI.placingStamp) { ev.preventDefault(); rotateStamp(true); }
     return;
   }
-  if (UI.modalOpen) return;
   if (k === " " || code === "KeyP" || code === "KeyK" || code === "Backquote") { ev.preventDefault(); togglePause(); }
   else if (k === ".") stepFrame();
   else if (k === ">") setTps(Math.min(Math.max(settings.tps, 100), settings.tps + 10));
@@ -536,13 +667,18 @@ document.addEventListener("keydown", ev => {
 function togglePause(force) {
   UI.paused = force ?? !UI.paused;
   const b = document.getElementById("pauseButton");
-  b.textContent = UI.paused ? "▶" : "❚❚";
+  b.title = (UI.paused ? "Resume" : "Pause") + " (Space)";
+  b.setAttribute("aria-label", b.title);
   b.classList.toggle("on", UI.paused);
 }
 function stepFrame() { if (!UI.paused) togglePause(true); step(); }
 function setView(v) { settings.view = v; saveSettings(); }
 function toggleEditMode() {
   UI.editMode = !UI.editMode;
+  if (!UI.editMode && elements[UI.current].category === "edit") {
+    UI.selection = null;
+    selectElement(UI.prevElement && elements[UI.prevElement].category !== "edit" ? UI.prevElement : "sand");
+  }
   document.getElementById("editControls").hidden = !UI.editMode;
   document.getElementById("editModeButton").classList.toggle("on", UI.editMode);
 }
@@ -552,9 +688,9 @@ function pushUndo() {
   if (UI.undo.length > 30) UI.undo.shift();
   UI.redo.length = 0;
 }
-function doUndo() { if (!UI.undo.length) return; UI.redo.push(serialize()); deserialize(UI.undo.pop()); }
-function doRedo() { if (!UI.redo.length) return; UI.undo.push(serialize()); deserialize(UI.redo.pop()); }
-function resetCanvas() { pushUndo(); setupCanvas(false); }
+function doUndo() { if (!UI.undo.length) return; UI.redo.push(serialize()); loadSave(UI.undo.pop()); }
+function doRedo() { if (!UI.redo.length) return; UI.undo.push(serialize()); loadSave(UI.redo.pop()); }
+function resetCanvas() { pushUndo(); setupCanvas(false); clearInteraction(); }
 function resetPrompt() {
   if (!settings.resetWarning || pixels.length === 0) { resetCanvas(); return; }
   const body = openModal("Clear Canvas", `<p>Are you sure you want to clear the whole scene?</p><button class="mbtn danger" id="resetYes">Clear</button> <button class="mbtn" id="resetNo">Cancel</button>`);
@@ -574,17 +710,18 @@ function swapStoredElement() {
 // ---------- toolbars ----------
 function buttonStyle(e) {
   const cols = [].concat(e.buttonColor || e.color).map(c => toHex(parseColor(c)));
-  if (cols.length === 1) return `background:${cols[0]}`;
-  return `background:linear-gradient(to bottom right, ${cols.join(",")})`;
+  if (cols.length === 1) return cols[0];
+  return `linear-gradient(to bottom right, ${cols.join(",")})`;
 }
 function makeElementButton(e, onclick) {
   const b = document.createElement("button");
   b.className = "elementButton";
-  b.id = "elementButton-" + e.name;
-  b.textContent = e.label || pretty(e.name).replace(/ /g, "");
-  b.style.cssText = buttonStyle(e);
-  b.title = e.desc || pretty(e.name);
-  b.onclick = onclick || (() => selectElement(e.name));
+  if (!onclick) b.id = "elementButton-" + e.name;
+  b.dataset.element = e.name;
+  b.textContent = e.label || pretty(e.name);
+  b.style.setProperty("--swatch", buttonStyle(e));
+  b.title = brushHints[e.name] || e.desc || pretty(e.name);
+  b.onclick = onclick || (() => { hideStarters(); selectElement(e.name); });
   return b;
 }
 const visibleIn = cat => Object.values(elements).filter(e => e.category === cat && !e.hidden);
@@ -605,28 +742,36 @@ function buildToolbars() {
     b.className = "categoryButton";
     b.id = "categoryButton-" + c;
     b.textContent = pretty(c);
-    b.onclick = () => showCategory(c);
+    b.onclick = () => { hideStarters(); showCategory(c); };
     cats.appendChild(b);
   }
   document.getElementById("elementCount").textContent = Object.keys(elements).length;
 }
 function showCategory(c) {
   UI.category = c;
-  document.querySelectorAll(".categoryButton").forEach(b => b.classList.toggle("selected", b.id === "categoryButton-" + c));
+  for (const b of document.querySelectorAll(".categoryButton")) {
+    const active = b.id === "categoryButton-" + c;
+    b.classList.toggle("selected", active);
+    b.setAttribute("aria-pressed", active);
+  }
   const box = document.getElementById("elementControls");
   box.innerHTML = "";
   for (const e of visibleIn(c)) box.appendChild(makeElementButton(e));
   markSelected();
 }
 function markSelected() {
-  document.querySelectorAll(".elementButton").forEach(b => b.classList.toggle("selected", b.id === "elementButton-" + UI.current));
+  for (const b of playground.querySelectorAll(".elementButton")) {
+    const active = b.id === "elementButton-" + UI.current;
+    b.classList.toggle("selected", active);
+    b.setAttribute("aria-pressed", active);
+  }
 }
 function selectElement(name) {
   const e = elements[name];
   if (!e) return;
   // with an area selected, choosing a tool applies it to the whole area and keeps Select active
   if (UI.current === "select" && UI.selection && name !== "select") {
-    if (name === "copy" || name === "cut") { copySelection(name === "cut"); if (name === "cut") pushUndo(); updateEditButtons(); return; }
+    if (name === "copy" || name === "cut") { if (name === "cut") pushUndo(); copySelection(name === "cut"); updateEditButtons(); return; }
     if ((e.tool || e.toolFn) && !["paste", "ruler", "lookup", "pick", "debug", "drag"].includes(name) && applyToolToSelection(name)) return;
     UI.selection = null;
   }
@@ -643,6 +788,7 @@ function selectElement(name) {
   if (!["tools", "edit", "states"].includes(e.category) && e.category !== UI.category) showCategory(e.category);
   markSelected();
   checkMouseSize(0);
+  describeBrush(e);
   if (["paint", "art", "spray_paint"].includes(name)) {
     const cp = document.getElementById("colorPicker");
     cp.value = UI.paintColor;
@@ -660,23 +806,32 @@ function cycleCategory(d) {
 function updateStats() {
   const m = UI.mouse;
   const left = [];
-  left.push(`x${Math.max(0, m.x)},y${Math.max(0, m.y)}`);
-  left.push(`${pixels.length}pxls`);
-  left.push(`${UI.paused ? 0 : settings.tps}tps`);
+  document.getElementById("undoButton").disabled = !UI.undo.length;
+  document.getElementById("redoButton").disabled = !UI.redo.length;
+  if (m.inside) left.push(`x ${m.x} · y ${m.y}`);
+  left.push(`${UI.visibleCount || 0} px`);
+  if (!UI.paused) left.push(`${settings.tps} tps`);
   if (settings.showTicks) left.push(`${tick}t`);
   if (UI.paused) left.push(`<span class="statTag">PAUSED</span>`);
   if (VIEWS[settings.view]) left.push(`<span class="statTag">${VIEWS[settings.view].toUpperCase()}</span>`);
   if (UI.replace) left.push(`<span class="statTag">REPLACE</span>`);
   if (UI.hiding) left.push(`<span class="statTag">HIDDEN (H)</span>`);
-  document.getElementById("statsLeft").innerHTML = left.map(s => `<span>${s}</span>`).join("");
+  const status = left.map(s => `<span>${s}</span>`).join("");
+  if (UI.status !== status) {
+    document.getElementById("statsLeft").innerHTML = status;
+    UI.status = status;
+  }
   const p = m.inside ? pixelAt(m.x, m.y) : null;
   let right = "";
   if (p) {
-    right = `<span>Temp:${tempStr(p.temp)}</span><span>${pretty(p.element).toUpperCase()}</span>`;
+    right = `<span>${pretty(p.element)} · ${tempStr(p.temp)}</span>`;
     if (p.burning) right += `<span class="statTag">BURNING</span>`;
     if (p.charge || p.chargeCD) right += `<span class="statTag">CHARGED</span>`;
   }
-  document.getElementById("statsRight").innerHTML = right;
+  if (UI.pixelStatus !== right) {
+    document.getElementById("statsRight").innerHTML = right;
+    UI.pixelStatus = right;
+  }
 }
 
 // ---------- modals ----------
@@ -711,7 +866,7 @@ function openSearch(query = "") {
     if (!list.length) results.innerHTML = `<span class="muted">No elements found.</span>`;
   };
   input.addEventListener("input", run);
-  input.addEventListener("keydown", ev => { if (ev.key === "Enter") { const first = results.querySelector(".elementButton"); if (first) { selectElement(first.id.replace("elementButton-", "")); closeModal(); } } });
+  input.addEventListener("keydown", ev => { if (ev.key === "Enter") { const first = results.querySelector(".elementButton"); if (first) { selectElement(first.dataset.element); closeModal(); } } });
   run();
   input.focus();
 }
@@ -744,8 +899,9 @@ function showElementInfo(name) {
     <div style="display:flex;gap:10px;align-items:center;margin-bottom:6px"><span id="infoBtn"></span><span class="muted">${e.desc || ""}</span></div>
     <table class="infoTable">${elementInfoRows(e).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join("")}</table>
     <button class="mbtn primary" id="infoSelect">Select</button> <button class="mbtn" id="infoBack">Back to search</button>`);
-  body.querySelector("#infoBtn").appendChild(makeElementButton(e, () => { }));
-  body.querySelector("#infoSelect").onclick = () => { selectElement(name); closeModal(); };
+  const choose = () => { selectElement(name); closeModal(); };
+  body.querySelector("#infoBtn").appendChild(makeElementButton(e, choose));
+  body.querySelector("#infoSelect").onclick = choose;
   body.querySelector("#infoBack").onclick = () => openSearch(name);
   body.querySelectorAll("a[data-el]").forEach(a => a.onclick = ev => { ev.preventDefault(); showElementInfo(a.dataset.el); });
 }
@@ -814,7 +970,16 @@ function openSaves() {
   body.querySelector("#exportBtn").onclick = exportSave;
   body.querySelector("#importBtn").onclick = () => document.getElementById("fileInput").click();
 }
-function loadSave(s) { deserialize(s); sizeCanvasToGrid(); }
+function clearInteraction() {
+  endDrag();
+  UI.selection = null;
+  UI.lastPlaced = null;
+  UI.hiding = false;
+  hideStarters();
+  updateEditButtons();
+  checkMouseSize(0);
+}
+function loadSave(s) { deserialize(s); sizeCanvasToGrid(); clearInteraction(); }
 document.getElementById("fileInput").addEventListener("change", async ev => {
   const f = ev.target.files[0];
   if (!f) return;
@@ -933,6 +1098,12 @@ finalizeElements();
 const badRefs = checkElementRefs();
 if (badRefs.length) console.warn("Missing element references:", badRefs);
 setupCanvas(false);
+// An empty canvas can follow rotation. Keep an existing drawing at its saved
+// resolution and let CSS scale it so no edge pixels are lost.
+window.addEventListener("resize", () => {
+  if (!pixels.length && !UI.mouse.down && !UI.modalOpen) setupCanvas(false);
+});
 buildToolbars();
+setupStarters();
 showCategory("land");
 selectElement("sand");

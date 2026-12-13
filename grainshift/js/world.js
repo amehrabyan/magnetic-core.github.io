@@ -44,6 +44,7 @@
     get("discovery").hidden = true;
     world.hidden = !isWorld;
     get("worldActions").hidden = !isWorld;
+    get("playActions").hidden = isWorld;
     playground.hidden = isWorld;
     get("worldMode").setAttribute("aria-pressed", isWorld);
     get("playgroundMode").setAttribute("aria-pressed", !isWorld);
@@ -54,6 +55,11 @@
     get(mode + "Mode").onclick = () => {
       setMode(mode);
       remember("mode", mode);
+      const url = new URL(location.href);
+      if (url.searchParams.has("mode") && url.protocol !== "file:") {
+        url.searchParams.set("mode", mode);
+        history.replaceState(null, "", url);
+      }
     };
   }
 
@@ -316,7 +322,8 @@
     }
     requestAnimationFrame(frame);
   }
-  setMode(read("mode") === "playground" ? "playground" : "world");
+  const requestedMode = new URLSearchParams(location.search).get("mode");
+  setMode((requestedMode || read("mode")) === "playground" ? "playground" : "world");
   changeRadius(0);
   updateJournal();
   updateControls();

@@ -8,7 +8,7 @@
   <link rel="canonical" href="https://pixigo.ai/grainshift/">
   <link rel="icon" href="/assets/pixigo.svg">
   <meta name="theme-color" content="#151724">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=75577898">
   <link rel="stylesheet" href="world.css">
   <style>
     @font-face { font-family: Silkscreen; src: url("silkscreen.woff2") format("woff2"); font-display: swap; }
@@ -41,6 +41,12 @@
       <button id="soundToggle" aria-label="Sound" title="Sound" aria-pressed="false">
         <svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="off" d="m17 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
       </button>
+    </div>
+    <div id="playActions" hidden>
+      <button id="scenesButton" class="ctl" title="Starter scenes" aria-label="Starter scenes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 16l6-7 5 6 3-3 4 5M16 8h.5"/></svg><span>Scenes</span></button>
+      <button id="savesButton" class="ctl" title="Saves" aria-label="Saves"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h13l4 4v14H3V3zM8 3v6h8V3M8 21v-7h8v7"/></svg><span>Saves</span></button>
+      <button id="settingsButton" class="ctl" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zm6 6h4v4h-4zm-6 6h4v4H7z"/></svg></button>
+      <button id="helpButton" class="ctl" title="Help" aria-label="Help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 1 0-20 10 10 0 1 1 0 20M9 9a3 3 0 1 1 4 2.8Q12 12.4 12 14m0 3h.1"/></svg></button>
     </div>
   </header>
   <main id="world" aria-label="Ember Falls">
@@ -93,31 +99,48 @@
     <a href="/guides/ember-falls/" target="_blank" rel="noopener" style="display:block;margin-top:18px;color:var(--gold)">Explore all five reactions ↗</a>
     <a href="/privacy-policy/#web" target="_blank" rel="noopener" style="display:block;margin-top:14px;color:#c9c9e0;font-size:14px">Web privacy ↗</a>
   </dialog>
-  <div id="app" hidden>
-    <div id="canvasWrap"><canvas id="game"></canvas></div>
-    <div id="stats"><span id="statsLeft"></span><span id="statsRight"></span></div>
-    <div id="controls">
-      <button id="pauseButton" class="ctl" title="Pause (Space)">❚❚</button>
-      <button id="frameButton" class="ctl" title="Step one frame (>)">&gt;</button>
-      <button id="sizeDownButton" class="ctl" title="Smaller brush (-)">−</button>
-      <button id="sizeUpButton" class="ctl" title="Bigger brush (+)">+</button>
-      <button id="undoButton" class="ctl" title="Undo (Ctrl+Z)">↶</button>
-      <button id="redoButton" class="ctl" title="Redo (Ctrl+Y)">↷</button>
-      <button id="resetButton" class="ctl" title="Clear canvas">🗑</button>
-      <button id="replaceButton" class="ctl" title="Replace mode: draw over existing pixels (;)">⇄</button>
-      <button id="editModeButton" class="ctl" title="Edit tools: ruler, select, copy, paste... (')">✎</button>
-      <button id="viewButton" class="ctl" title="Change view (1-4)">👁</button>
-      <button id="infoButton" class="ctl" title="Search elements (E)">🔍</button>
-      <button id="savesButton" class="ctl" title="Saves (Ctrl+S)">💾</button>
-      <button id="settingsButton" class="ctl" title="Settings">⚙</button>
-      <button id="helpButton" class="ctl" title="Help">?</button>
+  <main id="app" aria-label="Playground" hidden>
+    <div id="canvasWrap">
+      <canvas id="game" aria-label="Drawing area. Select a material and drag here to paint."></canvas>
+      <div id="starters">
+        <div class="welcome">
+          <h1>Draw anywhere to begin</h1>
+          <p>Or bring a scene to life</p>
+        </div>
+        <div class="sceneChoices" id="starterChoices"></div>
+      </div>
     </div>
-    <div id="toolControls" class="buttonRow"></div>
-    <div id="editControls" class="buttonRow" hidden></div>
-    <div id="categoryControls"></div>
-    <div id="elementControls"></div>
-    <div id="footer"><span>Playground · <span id="elementCount"></span> elements</span><span>Left click: draw · Right click: erase · Middle click: pick · Scroll: size · Shift+drag: line</span></div>
-  </div>
+    <div id="stats">
+      <span id="activeBrush"></span>
+      <span id="brushHint"></span>
+      <span id="statsRight"></span><span id="statsLeft"></span>
+    </div>
+    <div id="controls">
+      <div class="controlGroup">
+        <button id="pauseButton" class="ctl" title="Pause (Space)" aria-label="Pause (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16l13-8z"/></svg></button>
+        <button id="frameButton" class="ctl" title="Step one frame (.)" aria-label="Step one frame (.)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14l10-7zM19 5v14"/></svg></button>
+        <button id="undoButton" class="ctl" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h10a6 6 0 0 1 0 12H9M9 3 4 8l5 5"/></svg></button>
+        <button id="redoButton" class="ctl" title="Redo (Ctrl+Y)" aria-label="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 8h-10a6 6 0 0 0 0 12h5M15 3l5 5-5 5"/></svg></button>
+        <button id="resetButton" class="ctl" title="Clear canvas" aria-label="Clear canvas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1.5 15h11L19 6M10 10v7m4-7v7"/></svg></button>
+      </div>
+      <div class="controlGroup" id="sizeGroup" role="group" aria-label="Brush size">
+        <button id="sizeDownButton" class="ctl" title="Smaller brush (-)" aria-label="Smaller brush (-)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <output id="brushSize" aria-label="Brush size"></output>
+        <button id="sizeUpButton" class="ctl" title="Bigger brush (+)" aria-label="Bigger brush (+)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+      </div>
+      <div class="controlGroup">
+        <button id="replaceButton" class="ctl" title="Replace existing pixels (;)" aria-label="Replace existing pixels (;)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16l-4-4M20 17H4l4 4"/></svg><span>Replace</span></button>
+        <button id="editModeButton" class="ctl" title="Edit tools (')" aria-label="Edit tools (')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15 16 3l5 5-12 12H4zM13 6l5 5M14 20h7"/></svg><span>Edit</span></button>
+        <button id="viewButton" class="ctl" title="Change view (1–4)" aria-label="Change view (1–4)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12Q12 -4 22 12Q12 28 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span>View</span></button>
+        <button id="infoButton" class="ctl" title="Search elements (E)" aria-label="Search elements (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6"/></svg><span>Search</span></button>
+      </div>
+    </div>
+    <div id="toolControls" class="buttonRow" role="group" aria-label="Tools"></div>
+    <div id="editControls" class="buttonRow" role="group" aria-label="Edit tools" hidden></div>
+    <div id="categoryControls" role="group" aria-label="Categories"></div>
+    <div id="elementControls" role="group" aria-label="Materials"></div>
+    <div id="footer"><span><span id="elementCount"></span> elements</span><span>Right click to erase · Scroll to resize · Shift + drag for a straight line</span></div>
+  </main>
 
   <div id="modalBg" hidden>
     <div id="modal">
@@ -128,12 +151,13 @@
   <input type="color" id="colorPicker" value="#ff0000" hidden>
   <input type="file" id="fileInput" accept=".json,.sbx" hidden>
 
-  <script src="js/engine.js"></script>
-  <script src="js/elements.js"></script>
-  <script src="js/props.js"></script>
-  <script src="js/ui.js"></script>
+  <script src="js/engine.js?v=7c210b43"></script>
+  <script src="js/elements.js?v=c8398d7a"></script>
+  <script src="js/props.js?v=6cefda7c"></script>
+  <script src="js/playground.js?v=81258de9"></script>
+  <script src="js/ui.js?v=112c5a65"></script>
   <script src="js/world-physics.js"></script>
   <script src="js/ember-falls.js"></script>
-  <script src="js/world.js"></script>
+  <script src="js/world.js?v=c289fabf"></script>
 </body>
 </html>
