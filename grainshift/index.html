@@ -8,7 +8,7 @@
   <link rel="canonical" href="https://pixigo.ai/grainshift/">
   <link rel="icon" href="/assets/pixigo.svg">
   <meta name="theme-color" content="#151724">
-  <link rel="stylesheet" href="style.css?v=75577898">
+  <link rel="stylesheet" href="style.css?v=b47cb6c6">
   <link rel="stylesheet" href="world.css">
   <style>
     @font-face { font-family: Silkscreen; src: url("silkscreen.woff2") format("woff2"); font-display: swap; }
@@ -112,6 +112,19 @@
     </div>
     <div id="stats">
       <span id="activeBrush"></span>
+      <span id="borderOptions" hidden>
+        <label>Color <input id="borderTint" aria-label="Border color" type="color" value="#00ffff"></label>
+        <label>Speed
+          <select id="borderSpeed" aria-label="Border speed">
+            <option value="0">Still</option>
+            <option value="0.5">½×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="3">3×</option>
+            <option value="4">4×</option>
+          </select>
+        </label>
+      </span>
       <span id="brushHint"></span>
       <span id="statsRight"></span><span id="statsLeft"></span>
     </div>
@@ -151,11 +164,11 @@
   <input type="color" id="colorPicker" value="#ff0000" hidden>
   <input type="file" id="fileInput" accept=".json,.sbx" hidden>
 
-  <script src="js/engine.js?v=bc39bdef"></script>
-  <script src="js/elements.js?v=da59e937"></script>
+  <script src="js/engine.js?v=0f8124a6"></script>
+  <script src="js/elements.js?v=ad6daae6"></script>
   <script src="js/props.js?v=6cefda7c"></script>
-  <script src="js/playground.js?v=6ac29dbf"></script>
-  <script src="js/ui.js?v=9381cce1"></script>
+  <script src="js/playground.js?v=353616b1"></script>
+  <script src="js/ui.js?v=0fa43bb6"></script>
   <script src="js/world-physics.js"></script>
   <script src="js/ember-falls.js"></script>
   <script src="js/world.js?v=c289fabf"></script>

@@ -219,7 +219,8 @@ def("paint", { color: ["#c27070", "#c29c70", "#c2c270", "#70c270", "#70c2c2", "#
   toolFn(p) {
     if (!passesFilter(p)) return;
     const c = parseColor(UI.paintColor);
-    p.c = UI.shift ? c.slice() : c.map(v => clamp(v + (rand() - 0.5) * 14, 0, 255));
+    // Keep the stripe tint uniform so a repainted Border shares one palette.
+    p.c = UI.shift || p.element === "border" ? c : c.map(v => clamp(v + (rand() - 0.5) * 14, 0, 255));
     p.painted = true;
   }, desc: "Use on pixels to change color. Hold Shift for the exact color." });
 def("smash", { color: ["#666666", "#888888", "#666666"], category: "tools", tool: true, onShiftSelect: filterPrompt("break"),
@@ -657,6 +658,8 @@ def("sugar", { color: "#ffffff", behavior: "POWDER", category: "food", density: 
 //  SOLIDS
 // ============================================================
 def("wall", { color: "#808080", behavior: "WALL", category: "solids", hardness: 1, noVariance: true, insulate: false, desc: "An indestructible wall." });
+def("canvas_edge", { color: "#8fadb8", behavior: "WALL", hidden: true, insulate: true, noVariance: true,
+  hardness: .3, breakInto: null, desc: "Erase or smash this edge to let material escape." });
 def("wood", { color: "#a0522d", behavior: "WALL", category: "solids", density: 600, heatConduct: 0.15, tempHigh: 400, stateHigh: "fire", burn: 5, burnTime: 300, burnInto: ["charcoal", "charcoal", "ash", "fire"], hardness: 0.15, breakInto: "sawdust",
   tick: p => growTree(p, "leaves"), desc: "Burns into charcoal." });
 def("glass", { color: ["#5e807d", "#679e99"], behavior: "WALL", category: "solids", density: 2500, tempHigh: 1500, stateHigh: "molten_glass", breakInto: "glass_shard", hardness: 0.2, transparent: true, acidproof: true, noVariance: true });
@@ -1344,7 +1347,25 @@ def("rainbow", { color: ["#ff0000", "#ff8800", "#ffff00", "#00ff00", "#00ffff", 
   render(p) { const h = ((p.x + p.y) * 4 + tick * 3) % 360; return hsl(h, 100, 60); } });
 function hsl(h, s, l) { s /= 100; l /= 100; const k = n => (n + h / 30) % 12, a = s * Math.min(l, 1 - l); const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1))); return [f(0) * 255, f(8) * 255, f(4) * 255]; }
 def("static", { color: ["#ffffff", "#000000"], behavior: "WALL", category: "special", render() { const v = rand() * 255; return [v, v, v]; } });
-def("border", { color: "#555555", behavior: "WALL", category: "special", hardness: 2, insulate: true, noVariance: true });
+// Sample a diagonal band in quarter-cell steps. The clock belongs to the
+// simulation, so adjoining strokes line up and pause/step works as expected.
+const stripePalettes = new Map();
+function borderColor(p, time = tick) {
+  const [r, g, b] = p.c;
+  const key = (r << 16) | (g << 8) | b;
+  let palette = stripePalettes.get(key);
+  if (!palette) {
+    const base = mix([18, 25, 45], p.c, .16);
+    const shine = mix(p.c, [235, 255, 255], .45);
+    const stops = [base, base, base, base, mix(base, p.c, .38), p.c, shine, p.c, mix(base, p.c, .4), base];
+    palette = Array.from({ length: 40 }, (_, i) => mix(stops[i >> 2], stops[((i >> 2) + 1) % 10], (i % 4) / 4));
+    if (stripePalettes.size >= 128) stripePalettes.clear();
+    stripePalettes.set(key, palette);
+  }
+  return palette[((p.x + p.y) * 4 + Math.floor(time * (p.borderSpeed ?? 1))) % 40];
+}
+def("border", { color: "#00ffff", behavior: "WALL", category: "special", hardness: 1, insulate: true, noVariance: true,
+  render: borderColor, desc: "Draw a solid, insulating barrier. Choose a stripe color and speed for each stroke." });
 def("gray_goo", { color: "#c0c0c0", behavior: "STURDY", category: "special", density: 21450,
   tick(p) { if (rand() < 0.1) { const [dx, dy] = pick(ADJ4); const n = pixelAt(p.x + dx, p.y + dy); if (n && n.element !== "gray_goo" && (E(n).hardness ?? 0) < 1 && E(n).state !== "gas") changePixel(n, "gray_goo"); } if (rand() < 0.002) changePixel(p, "dust"); },
   desc: "Self-replicating nanobots that consume everything." });

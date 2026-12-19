@@ -17,6 +17,9 @@ const UI = {
 };
 
 const playground = document.getElementById("app");
+const borderOptions = document.getElementById("borderOptions");
+const borderTint = document.getElementById("borderTint");
+const borderSpeed = document.getElementById("borderSpeed");
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const off = document.createElement("canvas");
@@ -49,7 +52,8 @@ function setupCanvas(keep) {
   const { ps, gw, gh } = canvasDims();
   settings.pixelSize = ps;
   const saved = keep ? serialize() : null;
-  initGrid(gw, gh);
+  const rim = settings.border === "destroyable" ? 2 : 0;
+  initGrid(gw + rim, gh + rim);
   if (saved) deserialize(saved);
   sizeCanvasToGrid();
 }
@@ -133,6 +137,7 @@ function liquidColor(p, palette) {
 function pixelColor(p, e) {
   const v = settings.view;
   if (v === 2) return thermalColor(p.temp);
+  if (p.element === "border") return v === 3 ? p.c : e.render(p);
   if (p.con && p.element === "fuse") return p.con.c;
   let c = p.painted ? p.c : v === 3 ? e._colors[0] : e.render ? e.render(p) : p.c;
   if (settings.fancy && v === 1 && !p.painted) {
@@ -308,7 +313,11 @@ function applyStroke(pts, name, first) {
     if (!first) return;
     const p = pixelAt(lx, ly);
     if (p) {
-      selectElement(p.element);
+      if (p.element === "border") {
+        borderTint.value = toHex(p.c);
+        borderSpeed.value = String(p.borderSpeed ?? 1);
+      }
+      selectElement(p.element, false);
       // Shift+Pick also copies the pixel's temperature, color and other properties
       if (UI.shift) { const props = Object.assign({}, p); for (const k of ["x", "y", "element", "del", "done", "start"]) delete props[k]; props.c = p.c.slice(); UI.elementProp = props; }
     }
@@ -333,9 +342,12 @@ function applyStroke(pts, name, first) {
   let touched = false, placed = false;
   const pour = e.behavior === "LIQUID" || e.behavior === "POWDER";
   const aquatic = e.behavior === "SWIM" || ["bubble", "kelp", "coral", "algae", "ice"].includes(name);
+  const tint = name === "border" ? parseColor(borderTint.value) : null;
+  const speed = tint ? Number(borderSpeed.value) : 1;
   const place = (x, y) => {
     const np = createPixel(name, x, y);
     if (!np) return;
+    if (tint) { np.c = tint.slice(); np.borderSpeed = speed; }
     // Keep a held stream connected to the cells already falling below it.
     if (e.flowRate && !first && !UI.paused) {
       np.start = tick - 1;
@@ -484,7 +496,7 @@ function copySelection(cut) {
     const col = [];
     for (let y = r[1]; y <= r[3]; y++) {
       const p = grid[x + y * W];
-      col.push(p ? { element: p.element, temp: p.temp, c: p.c.slice(), painted: p.painted } : null);
+      col.push(p ? { element: p.element, temp: p.temp, c: p.c.slice(), painted: p.painted, borderSpeed: p.borderSpeed } : null);
       if (p && cut) removePixel(p);
     }
     stamp.push(col);
@@ -504,6 +516,7 @@ function placeStamp(cx, cy) {
     if (old) removePixel(old);
     const p = createPixel(d.element, sx + x, sy + y);
     if (p) { p.temp = d.temp; p.c = d.c.slice(); p.painted = d.painted; }
+    if (p && d.borderSpeed !== undefined) p.borderSpeed = d.borderSpeed;
   }
 }
 const flipStampX = () => { if (UI.placingStamp) UI.placingStamp.reverse(); };
@@ -618,6 +631,7 @@ canvas.addEventListener("contextmenu", ev => ev.preventDefault());
 canvas.addEventListener("pointerdown", ev => {
   ev.preventDefault();
   if (!ev.isPrimary) return;
+  if (borderOptions.contains(document.activeElement)) document.activeElement.blur();
   UI.hiding = false;
   hideStarters();
   canvas.setPointerCapture(ev.pointerId);
@@ -771,8 +785,18 @@ function pushUndo() {
 function doUndo() { if (!UI.undo.length) return; UI.redo.push(serialize()); loadSave(UI.undo.pop()); }
 function doRedo() { if (!UI.redo.length) return; UI.undo.push(serialize()); loadSave(UI.redo.pop()); }
 function resetCanvas() { pushUndo(); setupCanvas(false); clearInteraction(); }
+function emptyCanvas() {
+  let remaining = settings.border === "destroyable" ? 2 * (W + H) - 4 : 0;
+  for (const p of pixels) {
+    if (p.del) continue;
+    if (p.element !== "canvas_edge" || !onEdge(p)) return false;
+    remaining--;
+  }
+  // Rotating the screen must not repair an opening that was just cut.
+  return remaining === 0;
+}
 function resetPrompt() {
-  if (!settings.resetWarning || pixels.length === 0) { resetCanvas(); return; }
+  if (!settings.resetWarning || emptyCanvas()) { resetCanvas(); return; }
   const body = openModal("Clear Canvas", `<p>Are you sure you want to clear the whole scene?</p><button class="mbtn danger" id="resetYes">Clear</button> <button class="mbtn" id="resetNo">Cancel</button>`);
   body.querySelector("#resetYes").onclick = () => { closeModal(); resetCanvas(); };
   body.querySelector("#resetNo").onclick = closeModal;
@@ -789,6 +813,7 @@ function swapStoredElement() {
 
 // ---------- toolbars ----------
 function buttonStyle(e) {
+  if (e.name === "border") return `repeating-linear-gradient(45deg, #164054 0 4px, ${borderTint.value} 4px 8px)`;
   const cols = [].concat(e.buttonColor || e.color).map(c => toHex(parseColor(c)));
   if (cols.length === 1) return cols[0];
   return `linear-gradient(to bottom right, ${cols.join(",")})`;
@@ -801,7 +826,7 @@ function makeElementButton(e, onclick) {
   b.textContent = e.label || pretty(e.name);
   b.style.setProperty("--swatch", buttonStyle(e));
   b.title = brushHints[e.name] || e.desc || pretty(e.name);
-  b.onclick = onclick || (() => { hideStarters(); selectElement(e.name); });
+  b.onclick = onclick || (ev => { hideStarters(); selectElement(e.name, ev.shiftKey || UI.shift); });
   return b;
 }
 const visibleIn = cat => Object.values(elements).filter(e => e.category === cat && !e.hidden);
@@ -846,7 +871,7 @@ function markSelected() {
     b.setAttribute("aria-pressed", active);
   }
 }
-function selectElement(name) {
+function selectElement(name, shiftSelect = UI.shift) {
   const e = elements[name];
   if (!e) return;
   // with an area selected, choosing a tool applies it to the whole area and keeps Select active
@@ -862,19 +887,34 @@ function selectElement(name) {
   endDrag();
   if (name !== UI.current) { UI.prevElement = UI.current; UI.elementProp = null; }
   UI.current = name;
-  if (UI.shift && e.onShiftSelect) e.onShiftSelect(name);
+  if (shiftSelect && e.onShiftSelect) e.onShiftSelect(name);
   if (e.onSelect) e.onSelect(name);
   updateEditButtons();
   if (!["tools", "edit", "states"].includes(e.category) && e.category !== UI.category) showCategory(e.category);
   markSelected();
   checkMouseSize(0);
   describeBrush(e);
+  borderOptions.hidden = name !== "border";
+  if (name === "border") updateBorderSwatch();
+  if (name === "border" && shiftSelect) {
+    borderSpeed.focus();
+    if (navigator.userActivation?.isActive) borderSpeed.showPicker?.();
+  }
   if (["paint", "art", "spray_paint"].includes(name)) {
     const cp = document.getElementById("colorPicker");
     cp.value = UI.paintColor;
     cp.click();
   }
 }
+function updateBorderSwatch() {
+  document.getElementById("elementButton-border")?.style.setProperty("--swatch", buttonStyle(elements.border));
+}
+for (const control of [borderTint, borderSpeed]) control.addEventListener("input", () => {
+  // A changed brush setting takes precedence over a Shift-picked pixel.
+  if (UI.elementProp) { delete UI.elementProp.c; delete UI.elementProp.borderSpeed; }
+  describeBrush(elements.border);
+  updateBorderSwatch();
+});
 document.getElementById("colorPicker").addEventListener("input", ev => { UI.paintColor = ev.target.value; });
 function cycleCategory(d) {
   let i = CATEGORIES.indexOf(UI.category);
@@ -1008,7 +1048,10 @@ function thumbFor(save) {
   c.width = save.W; c.height = save.H;
   const x = c.getContext("2d");
   x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
-  for (const p of save.p) { x.fillStyle = toHex(p.c); x.fillRect(p.x, p.y, 1, 1); }
+  for (const p of save.p) {
+    x.fillStyle = toHex(p.element === "border" ? borderColor(p, save.tick || 0) : p.c);
+    x.fillRect(p.x, p.y, 1, 1);
+  }
   c.style.width = "96px"; c.style.height = Math.round(96 * save.H / save.W) + "px";
   return c;
 }
@@ -1060,7 +1103,13 @@ function clearInteraction() {
   updateEditButtons();
   checkMouseSize(0);
 }
-function loadSave(s) { deserialize(s); sizeCanvasToGrid(); clearInteraction(); }
+function loadSave(s) {
+  const previous = settings.border;
+  deserialize(s);
+  if (previous !== settings.border) saveSettings();
+  sizeCanvasToGrid();
+  clearInteraction();
+}
 document.getElementById("fileInput").addEventListener("change", async ev => {
   const f = ev.target.files[0];
   if (!f) return;
@@ -1079,7 +1128,8 @@ function openSettings() {
     row("Units", sel("setUnits", [["C", "Metric"], ["F", "Imperial"], ["K", "SI"]], settings.units)),
     row("Default View", sel("setView", [[1, "Unset"], [2, "Thermal"], [3, "Basic"], [4, "Streak"]], settings.view)),
     row("Canvas Size", sel("setCanvas", [["tiny", "Tiny"], ["small", "Small"], ["medium", "Medium"], ["wide", "Wide"], ["large", "Large"]], settings.canvasSize)),
-    row("Border", sel("setBorder", [["solid", "Solid"], ["void", "Void"], ["loop", "Loop All"], ["loopx", "Loop Horizontal"]], settings.border)),
+    row("Border", sel("setBorder", [["solid", "Solid"], ["void", "Void"], ["loop", "Loop All"], ["loopx", "Loop Horizontal"], ["destroyable", "Destroyable"]], settings.border)),
+    `<div id="borderHelp" class="muted" ${settings.border === "destroyable" ? "" : "hidden"}>Erase or smash the frame to let material escape. Clear the canvas to rebuild it.</div>`,
     row("Speed", `<input type="number" id="setTps" min="1" max="1000" value="${settings.tps}">`),
     row("Air Temp", `<input type="number" id="setAir" value="${settings.airTemp}">`),
     row("Air Density", `<input type="number" id="setAirDensity" step="0.001" value="${settings.airDensity}">`),
@@ -1099,8 +1149,14 @@ function openSettings() {
   on("setBg", v => settings.bg = v);
   on("setUnits", v => settings.units = v);
   on("setView", v => settings.view = +v);
-  on("setCanvas", v => { settings.canvasSize = v; if (!pixels.length) setupCanvas(false); });
-  on("setBorder", v => settings.border = v);
+  on("setCanvas", v => { settings.canvasSize = v; if (emptyCanvas()) setupCanvas(false); });
+  on("setBorder", v => {
+    pushUndo();
+    const resize = v === "destroyable" || settings.border === "destroyable";
+    setBorderMode(v);
+    if (resize) { sizeCanvasToGrid(); clearInteraction(); }
+    body.querySelector("#borderHelp").hidden = v !== "destroyable";
+  });
   on("setTps", v => setTps(Math.abs(parseInt(v)) || 30));
   on("setAir", v => settings.airTemp = v === "" ? 20 : parseFloat(v));
   on("setAirDensity", v => settings.airDensity = v === "" ? 1.225 : parseFloat(v));
@@ -1188,7 +1244,7 @@ setupCanvas(false);
 // An empty canvas can follow rotation. Keep an existing drawing at its saved
 // resolution and let CSS scale it so no edge pixels are lost.
 window.addEventListener("resize", () => {
-  if (!pixels.length && !UI.mouse.down && !UI.modalOpen) setupCanvas(false);
+  if (emptyCanvas() && !UI.mouse.down && !UI.modalOpen) setupCanvas(false);
 });
 buildToolbars();
 setupStarters();

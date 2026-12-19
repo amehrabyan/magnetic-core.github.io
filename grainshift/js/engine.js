@@ -65,12 +65,51 @@ const isEmpty = (x, y) => x >= 0 && y >= 0 && x < W && y < H && !grid[x + y * W]
 const elemAt = (x, y) => { const p = pixelAt(x, y); return p ? p.element : null; };
 const E = p => elements[p.element];
 
-function initGrid(w, h) {
+function initGrid(w, h, withFrame = settings.border === "destroyable") {
   W = w; H = h;
   if (typeof relations !== "undefined") relations.clear();
   grid = new Array(W * H).fill(null);
   pixels = [];
   explosionQueue = [];
+  if (withFrame) addFrame();
+}
+
+// A breakable rim uses real cells, so the ordinary editing tools, blasts
+// and collisions all see exactly the same openings.
+function addFrame() {
+  for (let x = 0; x < W; x++) {
+    createPixel("canvas_edge", x, 0);
+    createPixel("canvas_edge", x, H - 1);
+  }
+  for (let y = 1; y < H - 1; y++) {
+    createPixel("canvas_edge", 0, y);
+    createPixel("canvas_edge", W - 1, y);
+  }
+}
+const onEdge = p => p.x === 0 || p.y === 0 || p.x === W - 1 || p.y === H - 1;
+function padGrid(delta) {
+  W += 2 * delta;
+  H += 2 * delta;
+  grid = new Array(W * H).fill(null);
+  for (const p of pixels) {
+    if (p.del) continue;
+    p.x += delta;
+    p.y += delta;
+    grid[p.x + p.y * W] = p;
+  }
+}
+function setBorderMode(mode) {
+  if (mode === settings.border) return;
+  if (mode === "destroyable") {
+    // Surround even a completely full pool without displacing any material.
+    padGrid(1);
+    addFrame();
+  } else if (settings.border === "destroyable") {
+    for (const p of pixels) if (p.element === "canvas_edge" && onEdge(p)) removePixel(p);
+    // Keep the extra space if a player has built in a hole in the frame.
+    if (W > 2 && H > 2 && !pixels.some(p => !p.del && onEdge(p))) padGrid(-1);
+  }
+  settings.border = mode;
 }
 
 function createPixel(name, x, y, props) {
@@ -102,6 +141,7 @@ function changePixel(p, name, changeTemp = true) {
   const e = elements[name];
   if (!e) return;
   const old = p.element;
+  if (old === "border") delete p.borderSpeed;
   p.element = name;
   p.c = pickColor(e);
   p.start = tick;
@@ -188,17 +228,19 @@ function tryMove(p, x, y) {
   if (p.drag) return true;
   if (x < 0 || y < 0 || x >= W || y >= H) {
     const b = settings.border;
-    if (b === "void" && (E(p).hardness ?? 0) < 1) { removePixel(p); return true; }
-    if ((b === "loop" || b === "loopx") && (x < 0 || x >= W) && y >= 0 && y < H) {
-      const wx = (x + W) % W;
-      if (!grid[wx + y * W]) { movePixel(p, wx, y); return true; }
-    }
-    if (b === "loop" && (y < 0 || y >= H) && x >= 0 && x < W) {
-      const wy = (y + H) % H;
-      if (!grid[x + wy * W]) { movePixel(p, x, wy); return true; }
-    }
-    return false;
+    if ((b === "void" || b === "destroyable") && (E(p).hardness ?? 0) < 1) { removePixel(p); return true; }
+    if (b !== "loop" && !(b === "loopx" && y >= 0 && y < H)) return false;
+    // Wrap both axes in one move, including a diagonal through a corner.
+    x = ((x % W) + W) % W;
+    y = ((y % H) + H) % H;
+    if (grid[x + y * W]) return false;
+    movePixel(p, x, y);
+    return true;
   }
+  // A one-cell diagonal Border is a continuous barrier. Do not squeeze
+  // between its two touching corners, even if the destination is empty.
+  if (x !== p.x && y !== p.y && grid[x + p.y * W]?.element === "border" &&
+      grid[p.x + y * W]?.element === "border") return false;
   const t = grid[x + y * W];
   if (!t) { movePixel(p, x, y); return true; }
   if (t.element === p.element && !E(p).reactions?.[p.element]) return false;
@@ -275,12 +317,23 @@ const BEHAVIORS = {
       // On solid ground a shallow puddle can stop once it is a few cells
       // from a ledge. Only move across empty cells on the way there.
       if (!pressure && isEmpty(x + d, p.y)) {
-        let distance = 1;
-        while (isEmpty(x + d * distance, p.y) && !isEmpty(x + d * distance, p.y + 1)) {
-          if (distance >= 4 && elemAt(x + d * distance, p.y + 1) !== p.element) break;
-          distance++;
+        let foundDrop = false;
+        const rim = settings.border === "destroyable" && p.y === H - 2;
+        for (let tx = x + d; tx >= 0 && tx < W; tx += d) {
+          // Look through the rest of the draining stream so that the next
+          // drop can follow it. Actual movement below still requires space.
+          const next = grid[tx + p.y * W];
+          if (next && !(rim && next.element === p.element)) break;
+          const floor = pixelAt(tx, p.y + 1);
+          if (floor === null || (rim && (tx === 0 || tx === W - 1))) {
+            foundDrop = true;
+            break;
+          }
+          // Follow the rim all the way to an opening, even for the last
+          // shallow layer. A patch or another wall still stops the search.
+          if (Math.abs(tx - x) >= 4 && floor?.element !== p.element && floor?.element !== "canvas_edge") break;
         }
-        if (!isEmpty(x + d * distance, p.y) || !isEmpty(x + d * distance, p.y + 1)) continue;
+        if (!foundDrop) continue;
       }
       if (tryMove(p, x + d, p.y)) {
         if (p.del || p.element !== e.name || p.x !== x + d) return;
@@ -646,23 +699,34 @@ function serialize() {
     if (p.life !== undefined) o.life = p.life;
     if (p.alt !== undefined) o.alt = p.alt;
     if (p.painted !== undefined) o.painted = p.painted;
+    if (p.borderSpeed !== undefined) o.borderSpeed = p.borderSpeed;
     if (p.phase !== undefined) o.phase = p.phase;
     if (p._r !== undefined) o._r = p._r;
     saved.push(o);
   }
-  return { W, H, tick, p: saved };
+  return { W, H, tick, border: settings.border, p: saved };
 }
 function deserialize(s) {
-  initGrid(s.W, s.H);
+  // New saves include the rim itself, including any gaps cut through it.
+  const mode = ["solid", "void", "loop", "loopx", "destroyable"].includes(s.border) ? s.border : "solid";
+  const previous = settings.border;
+  settings.border = mode;
+  initGrid(s.W, s.H, false);
   tick = s.tick || 0;
   for (const o of s.p) {
     if (!elements[o.element] || !inBounds(o.x, o.y) || grid[o.x + o.y * W]) continue;
     const p = Object.assign({ start: tick - 1 }, o);
+    if (p.element === "border") {
+      // Unpainted borders in older saves used the placeholder gray.
+      if (p.borderSpeed === undefined && !p.painted && p.c.every(channel => channel === 85)) p.c = pickColor(elements.border);
+      if (![0, .5, 1, 2, 3, 4].includes(p.borderSpeed)) p.borderSpeed = 1;
+    }
     if (p.burning) p.burnStart ??= tick;
     grid[p.x + p.y * W] = p;
     pixels.push(p);
     if (p._r !== undefined && typeof relations !== "undefined") { if (!relations.has(p._r)) relations.set(p._r, new Set()); relations.get(p._r).add(p); nextRelation = Math.max(nextRelation, p._r + 1); }
   }
+  if (!s.border) setBorderMode(previous);
 }
 
 // ---------- element finalization ----------

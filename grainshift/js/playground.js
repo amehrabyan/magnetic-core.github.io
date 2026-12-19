@@ -173,6 +173,7 @@ const brushHints = {
   paint: "Choose a color, then brush over existing pixels.",
   erase: "Drag over the drawing to remove pixels.",
   rainbow: "Draw a wall of shifting colors.",
+  border: "Choose a color and speed, then draw a solid barrier.",
   rock_wall: "Build a dam or a bowl, then pour water into it.",
   rock: "Drop into water to sink or hot magma to melt.",
   steam: "Cool the vapor to turn it back into water.",
