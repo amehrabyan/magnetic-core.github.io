@@ -70,6 +70,21 @@
   let requested = false;
 
   function removeEmptySlot() {
+    // Reclaiming the side column changes the mapping from screen to grid.
+    // Keep the board still until an in-progress stroke has ended.
+    const canvas = game && document.querySelector("#game:active, #worldCanvas:active");
+    if (canvas) {
+      const area = canvas.closest("#play-area");
+      const hold = new AbortController();
+      area.classList.add("hold-width");
+      const release = () => {
+        area.classList.remove("hold-width");
+        hold.abort();
+      };
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+        window.addEventListener(type, release, { signal: hold.signal });
+      }
+    }
     region.hidden = true;
     observer.disconnect();
     status.disconnect();

@@ -33,7 +33,7 @@
     /* The same unit stays outside the playable area in both modes. */
     @media (min-width: 1280px) {
       #grain-page { --slot: 160px; }
-      #grain-page:has([data-placement]:not([hidden])) #play-area {
+      #grain-page:has([data-placement]:not([hidden])) #play-area, #play-area.hold-width {
         margin-right: calc(var(--slot) + 180px); min-height: 800px;
       }
       #play-area #world { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
@@ -219,6 +219,6 @@
   <script src="js/world-physics.js"></script>
   <script src="js/ember-falls.js"></script>
   <script src="js/world.js?v=3d21d7b0"></script>
-  <script src="/assets/guide-placement.js?v=f8f44fcc"></script>
+  <script src="/assets/guide-placement.js?v=f2fbee13"></script>
 </body>
 </html>
