@@ -21,7 +21,7 @@ const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 const off = document.createElement("canvas");
 const offCtx = off.getContext("2d");
-let imageData, buf32, sky, waterDepth;
+let imageData, buf32, sky, liquidDepth;
 
 // ---------- setup ----------
 const SETTINGS_VERSION = 2;
@@ -61,7 +61,7 @@ function sizeCanvasToGrid() {
   off.width = W; off.height = H;
   imageData = offCtx.createImageData(W, H);
   buf32 = new Uint32Array(imageData.data.buffer);
-  waterDepth = new Uint8Array(W * H);
+  liquidDepth = new Uint8Array(W * H);
   sky = new Uint32Array(W * H);
   for (let y = 0; y < H; y++) {
     sky.fill(pack(mix([10, 13, 28], [26, 35, 65], y / H)), y * W, (y + 1) * W);
@@ -82,21 +82,66 @@ function hslRgb(h, s, l) {
 }
 // thermal view: 0°C is blue, 100°C and up is red (same scale as the original)
 function thermalColor(t) { return hslRgb(clamp(255 - Math.round(t / 100 * 255), 0, 225), 100, 50); }
+// Water types share the same lighting, with a different tint at depth.
+// A small palette per material keeps the full canvas free of per-cell color
+// allocations. Rows 0..24 are the surface and pool, 25..26 are a falling jet.
+const ripple = Uint8Array.from({ length: 128 }, (_, i) => Math.round(7.5 + 7.5 * Math.sin(i * Math.PI / 64)));
+const waterTints = {
+  water:       [[34, 158, 245], [24, 58, 159]],
+  salt_water:  [[29, 188, 232], [15, 75, 155]],
+  sugar_water: [[100, 171, 244], [69, 78, 171]],
+  dirty_water: [[54, 144, 101], [16, 74, 70]],
+  seltzer:     [[101, 201, 255], [47, 95, 180]],
+};
+function liquidPalette(e) {
+  const base = e._colors[0];
+  const [body, deep] = waterTints[e.name] || [mix(base, [255, 255, 255], .09), mix(base, [14, 22, 50], .38)];
+  const light = [233, 255, 255];
+  const palette = [];
+  for (let row = 0; row <= 26; row++) {
+    const pool = mix(body, deep, Math.min(row / 24, 1));
+    for (let j = 0; j < 16; j++) {
+      const wave = j / 15;
+      let color;
+      if (row === 0) color = mix(body, light, .18 + wave * .57);
+      else if (row >= 25) color = mix(body, light, (row === 26 ? .32 : .02) + wave * .3);
+      else color = mix(pool, light, wave * (e.waterBased ? .085 : .04));
+      palette.push(color);
+    }
+  }
+  return palette;
+}
+function liquidColor(p, palette) {
+  let row = liquidDepth[p.x + p.y * W];
+  const x = p.x, y = p.y;
+  let light;
+  if (p.drop >= 2) {
+    row = isEmpty(x - 1, y) || isEmpty(x + 1, y) ? 26 : 25;
+    const fall = y * 9 - tick * 17;
+    light = ripple[(fall + x * 43 + ripple[(x * 31 + fall) & 127] * 2) & 127];
+  } else {
+    // Interference between two slow waves keeps the water moving even
+    // when its surface is above the viewport.
+    const bend = ripple[(x * 4 + y * 2 + tick) & 127];
+    const a = ripple[(x * 8 + y * 5 - tick * 2 + bend * 3) & 127];
+    const b = ripple[(x * 3 - y * 9 + tick + bend * 2) & 127];
+    light = row === 0 ? a : (a * b) >> 4;
+  }
+  return palette[row * 16 + light];
+}
+
 function pixelColor(p, e) {
   const v = settings.view;
   if (v === 2) return thermalColor(p.temp);
   if (p.con && p.element === "fuse") return p.con.c;
   let c = p.painted ? p.c : v === 3 ? e._colors[0] : e.render ? e.render(p) : p.c;
   if (settings.fancy && v === 1 && !p.painted) {
-    if (p.element === "water") {
-      const depth = waterDepth[p.x + p.y * W];
-      const ripple = Math.sin(p.x * .51 - tick * .18 + p.y * .37);
-      if (p.drop >= 2) {
-        const edge = isEmpty(p.x - 1, p.y) || isEmpty(p.x + 1, p.y);
-        const shimmer = Math.sin(p.y * .8 - tick * 1.5 + p.x * 1.9);
-        c = mix([24, 116, 234], [152, 246, 255], (edge ? .7 : .28) + .22 * shimmer);
-      } else if (!depth) c = mix([43, 180, 252], [158, 247, 255], .48 + .48 * ripple);
-      else c = mix([34, 158 + 7 * ripple, 245], [24, 58, 159], Math.min(1, depth / 22));
+    if (e.liquidPalette) {
+      c = liquidColor(p, e.liquidPalette);
+    } else if (p.element === "dye") {
+      // Dye keeps the individual colors carried by its particles.
+      const depth = liquidDepth[p.x + p.y * W];
+      c = depth ? mix(p.c, [14, 22, 50], depth / 72) : mix(p.c, [255, 255, 255], .3);
     } else if (p.element === "magma") {
       const wave = Math.sin(p.x * .47 + tick * .11 + Math.cos(p.y * .53 + tick * .03)) +
         .67 * Math.cos(p.y * .72 - tick * .12 + Math.sin(p.x * .42));
@@ -124,8 +169,9 @@ function render() {
   if (fancy) {
     for (let i = W; i < grid.length; i++) {
       const above = grid[i - W];
-      waterDepth[i] = above && (above.element === "water" || above.element === "bubble" || E(above).category === "life")
-        ? Math.min(waterDepth[i - W] + 1, 255) : 0;
+      const material = above && E(above);
+      liquidDepth[i] = material && !above.drop && (material.flowRate || material.name === "bubble" || material.category === "life")
+        ? Math.min(liquidDepth[i - W] + 1, 24) : 0;
     }
   }
   const glows = [], fish = [];
@@ -144,13 +190,15 @@ function render() {
       const y = p.y - 1 - Math.floor(age * .6);
       if (age < 17 && isEmpty(x, y)) buf32[x + y * W] = pack([255 - age * 7, 166 - age * 8, 42]);
     }
-    if (fancy && p.element === "water" && tick - p.splash < 8) {
+    if (fancy && e.liquidPalette && tick - p.splash < 8) {
       const age = tick - p.splash;
       const y = p.y - Math.round(1 + age * (7 - age) * .25);
       const x = p.x + (p.flow || 1) * Math.ceil(age / 2);
-      if (isEmpty(x, y)) buf32[x + y * W] = pack([123, 230, 255]);
+      if (isEmpty(x, y)) buf32[x + y * W] = pack(e.liquidPalette[12]);
     }
-    if (fancy && (e.glow || (e.glowLit && tick - (p.lit ?? -99) < 8) || (e.glowCharged && (p.charge || p.chargeCD)) || (e.glowLight && c[1] > 200))) glows.push(p, c);
+    if (fancy && (e.glow || (e.glowLit && tick - (p.lit ?? -99) < 8) || (e.glowCharged && (p.charge || p.chargeCD)) || (e.glowLight && c[1] > 200))) {
+      if (isEmpty(p.x, p.y - 1) || isEmpty(p.x, p.y + 1) || isEmpty(p.x - 1, p.y) || isEmpty(p.x + 1, p.y)) glows.push(p, c);
+    }
   }
   // soft "+" glow around glowing pixels
   for (let i = 0; i < glows.length; i += 2) {
@@ -170,7 +218,8 @@ function render() {
     const wave = (tick + p.y) % 12 < 6 ? -1 : 1;
     for (const [dx, dy] of [[1, 0], [2, wave]]) {
       const x = p.x - d * dx, y = p.y + dy;
-      if (elemAt(x, y) === "water" && !pixelAt(x, y).painted) buf32[x + W * y] = pack(p.c);
+      const behind = pixelAt(x, y);
+      if (behind && E(behind).waterBased && !behind.painted) buf32[x + W * y] = pack(p.c);
     }
   }
   UI.visibleCount = visibleCount;
@@ -192,7 +241,7 @@ function drawCursor() {
   const [x0, y0, x1, y1] = brushBounds(m.x, m.y);
   ctx.strokeStyle = "rgba(255,255,255,0.75)";
   ctx.lineWidth = 1;
-  if (UI.current === "water" && UI.mouseSize >= 5 && !(m.down && m.button === 2)) {
+  if (elements[UI.current].flowRate && UI.mouseSize >= 5 && !(m.down && m.button === 2)) {
     ctx.beginPath();
     ctx.arc((m.x + .5) * ps, (m.y + .5) * ps, UI.mouseSize * ps / 2, 0, 2 * Math.PI);
     ctx.stroke();
@@ -232,6 +281,24 @@ function linePoints(x0, y0, x1, y1) {
   }
   return pts;
 }
+// A straight stroke of overlapping circles covers one continuous interval per
+// column. Merge these first so a fast drag visits each covered cell only once.
+function liquidStrokeCells(pts, visit) {
+  const radius = UI.mouseSize / 2;
+  const top = new Int32Array(W).fill(H), bottom = new Int32Array(W).fill(-1);
+  for (const [cx, cy] of pts) {
+    const [x0, y0, x1, y1] = brushBounds(cx, cy);
+    for (let x = Math.max(0, x0); x <= Math.min(W - 1, x1); x++) {
+      const dy = Math.floor(Math.sqrt(Math.max(0, radius * radius - (x - cx) ** 2)));
+      top[x] = Math.min(top[x], UI.mouseSize < 5 ? y0 : cy - dy);
+      bottom[x] = Math.max(bottom[x], UI.mouseSize < 5 ? y1 : cy + dy);
+    }
+  }
+  for (let x = 0; x < W; x++) {
+    const last = Math.min(H - 1, bottom[x]);
+    for (let y = Math.max(0, top[x]); y <= last; y++) visit(x, y);
+  }
+}
 // Apply the current element along a line of brush positions (each cell only once).
 function applyStroke(pts, name, first) {
   const e = elements[name];
@@ -257,32 +324,43 @@ function applyStroke(pts, name, first) {
     pts = [pts[pts.length - 1]];
   }
   UI.lastPlace = tick; UI.lastPlaced = name;
-  const done = new Set();
+  const done = !e.flowRate && pts.length > 1 ? new Set() : null;
   const chance = e.placeChance ?? 1;
   const mixList = [];
-  const blocked = new Map(), placed = new Set();
-  let touched = false;
+  // Per column, zero means untouched, a positive value is the first blocked
+  // row plus one, and -1 means the brush already placed a pixel.
+  const columns = new Int32Array(W);
+  let touched = false, placed = false;
   const pour = e.behavior === "LIQUID" || e.behavior === "POWDER";
   const aquatic = e.behavior === "SWIM" || ["bubble", "kelp", "coral", "algae", "ice"].includes(name);
   const place = (x, y) => {
     const np = createPixel(name, x, y);
     if (!np) return;
     // Keep a held stream connected to the cells already falling below it.
-    if (name === "water" && !first && !UI.paused) {
+    if (e.flowRate && !first && !UI.paused) {
       np.start = tick - 1;
-      np.drop = 3;
+      np.drop = e.flowRate === 1 ? 3 : 1;
     }
     if (UI.elementProp) Object.assign(np, structuredClone(UI.elementProp));
     else if (name === "plant") np.g = randInt(3, 8);
-    placed.add(x);
+    placed = true;
+    columns[x] = -1;
   };
-  for (const [cx, cy] of pts) brushCells(cx, cy, (x, y) => {
+  const visit = (x, y, cx, cy) => {
     const k = x + y * W;
-    if (name === "water" && UI.mouseSize >= 5 && (x - cx) ** 2 + (y - cy) ** 2 > (UI.mouseSize / 2) ** 2) return;
-    if (done.has(k)) return;
-    done.add(k);
+    if (done) {
+      if (done.has(k)) return;
+      done.add(k);
+    }
     const p = grid[k];
     if (p) touched = true;
+    if (e.flowRate && p?.element === name && !p.burning && !UI.elementProp) {
+      if (!UI.replace) {
+        if (!columns[x] && (first || !p.drop)) columns[x] = y + 1;
+        return;
+      }
+      if (!first) return;
+    }
     if (name === "mix") { if (p && ((E(p).movable && !E(p).noMix) || UI.shift)) mixList.push(p); return; }
     if (name === "lookup") { if (p) UI.lookupSet.add(p.element); return; }
     if (name === "group" || name === "ungroup") { if (p) UI.editing.add(p); return; }
@@ -294,25 +372,27 @@ function applyStroke(pts, name, first) {
     if (UI.mouseSize > 1 && chance < 1 && (x !== cx || y !== cy) && rand() > chance) return;
     if (!p) place(x, y);
     else if ((UI.replace && !(p.element === name && p.start >= tick - 1)) ||
-        (aquatic && ["water", "salt_water", "dirty_water"].includes(p.element))) {
+        (aquatic && E(p).waterBased)) {
       removePixel(p);
       place(x, y);
     } else if (!UI.replace) {
       if (e.extinguish && p.burning && !E(p).burning) p.burning = false;
-      if (name === "water" && (p.element === "sand" || p.element === "dirt")) {
+      if (e.wetsSoil && (p.element === "sand" || p.element === "dirt")) {
         changePixel(p, p.element === "sand" ? "wet_sand" : "mud");
-        placed.add(x);
-      } else if (name === "water" && ["seeds", "flower_seed", "sapling"].includes(p.element) && onSoil(p)) {
+        columns[x] = -1; placed = true;
+      } else if (e.waterBased && ["seeds", "flower_seed", "sapling"].includes(p.element) && onSoil(p)) {
         sprout(p);
-        placed.add(x);
-      } else if (pour) blocked.set(x, Math.min(y, blocked.get(x) ?? y));
+        columns[x] = -1; placed = true;
+      } else if (pour && (!columns[x] || y + 1 < columns[x])) columns[x] = y + 1;
     }
-  });
+  };
+  if (e.flowRate) liquidStrokeCells(pts, visit);
+  else for (const [cx, cy] of pts) brushCells(cx, cy, (x, y) => visit(x, y, cx, cy));
   // Pour onto the surface if the whole brush column is submerged. Respect
   // solid ceilings when drawing inside a pool and never delete a container.
-  for (const [x, top] of blocked) {
-    if (placed.has(x)) continue;
-    let y = top;
+  for (let x = 0; x < W; x++) {
+    if (columns[x] <= 1) continue;
+    let y = columns[x] - 1;
     const liquid = pixelAt(x, y) && E(pixelAt(x, y)).state === "liquid";
     while (y >= 0 && pixelAt(x, y)) {
       if (liquid && E(pixelAt(x, y)).state === "solid") break;
@@ -320,7 +400,7 @@ function applyStroke(pts, name, first) {
     }
     if (isEmpty(x, y)) place(x, y);
   }
-  if (first && !placed.size) {
+  if (first && !placed) {
     if (e.tool && !touched) showBrushMessage("Use this tool on existing pixels.");
     else if (!e.tool && !e.canPlace && touched && !UI.replace) showBrushMessage("No space here. Try Replace to paint over pixels.");
   }
@@ -806,8 +886,9 @@ function cycleCategory(d) {
 function updateStats() {
   const m = UI.mouse;
   const left = [];
-  document.getElementById("undoButton").disabled = !UI.undo.length;
-  document.getElementById("redoButton").disabled = !UI.redo.length;
+  const undo = document.getElementById("undoButton"), redo = document.getElementById("redoButton");
+  if (undo.disabled !== !UI.undo.length) undo.disabled = !UI.undo.length;
+  if (redo.disabled !== !UI.redo.length) redo.disabled = !UI.redo.length;
   if (m.inside) left.push(`x ${m.x} · y ${m.y}`);
   left.push(`${UI.visibleCount || 0} px`);
   if (!UI.paused) left.push(`${settings.tps} tps`);
@@ -1082,19 +1163,25 @@ let acc = 0;
 function playgroundFrame(elapsed) {
   acc += elapsed;
   const stepMs = 1000 / settings.tps;
+  const start = performance.now();
   let n = 0;
-  while (acc >= stepMs && n < 10) {
+  while (acc >= stepMs) {
     strokeTick();
     if (!UI.paused) step();
     acc -= stepMs; n++;
+    // A slow frame should not force a backlog of expensive catch-up ticks
+    // before the next paint or pointer event can run.
+    if (n === 10 || performance.now() - start >= 10) { acc %= stepMs; break; }
   }
-  if (n === 10) acc = 0;
   render();
   updateStats();
 }
 
 loadSettings();
 finalizeElements();
+for (const e of Object.values(elements)) {
+  if (e.flowRate && !e.glow && e.name !== "dye") e.liquidPalette = liquidPalette(e);
+}
 const badRefs = checkElementRefs();
 if (badRefs.length) console.warn("Missing element references:", badRefs);
 setupCanvas(false);

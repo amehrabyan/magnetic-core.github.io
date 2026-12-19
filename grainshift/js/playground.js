@@ -145,6 +145,10 @@ function paintScene(id, w, h) {
 const brushHints = {
   water: "Hold to pour. Try sand, seeds or magma.",
   sand: "Drag to build dunes. Add water to pack them.",
+  salt_water: "Hold to pour. Try floating ice or adding fish.",
+  sugar_water: "Pour a pool and add yeast to start fermentation.",
+  foam: "Pour over water to form a layer of bubbles.",
+  honey: "Hold to pour a thick stream that spreads slowly.",
   magma: "Pour water on top to make steam and basalt.",
   ice: "Drop into water to watch it float and melt.",
   spout: "Place a permanent water source above a pool.",

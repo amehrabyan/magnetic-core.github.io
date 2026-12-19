@@ -201,6 +201,7 @@ function tryMove(p, x, y) {
   }
   const t = grid[x + y * W];
   if (!t) { movePixel(p, x, y); return true; }
+  if (t.element === p.element && !E(p).reactions?.[p.element]) return false;
   if (tryReact(p, t)) return true;
   const e = E(p), te = E(t);
   if (y > p.y && !t.drag && t._r === undefined && te.movable && te.name === "ice" && e.state === "liquid" && e.density > te.density) {
@@ -248,30 +249,38 @@ const BEHAVIORS = {
   LIQUID(p, e) {
     // A stream stays together in free fall. Only accelerate into empty cells
     // so even a one-cell ledge or reactive surface always gets a contact.
-    const thin = !e.viscosity || e.viscosity <= 1;
+    const thin = e.flowRate === 1;
     const below = isEmpty(p.x, p.y + 1);
     if (tryMove(p, p.x, p.y + 1)) {
-      if (below && thin) {
+      if (below) {
         p.drop = (p.drop || 0) + 1;
-        if (p.drop >= 3 && isEmpty(p.x, p.y + 1)) movePixel(p, p.x, p.y + 1);
+        if (thin && p.drop >= 3 && isEmpty(p.x, p.y + 1)) movePixel(p, p.x, p.y + 1);
       }
       return;
     }
-    if (p.drop >= 4 && p.element === "water") p.splash = tick;
-    p.drop = 0;
-    if (!thin && rand() > Math.pow(e.viscosity, -0.25)) return;
+    // The front of a falling stream slows on impact. The connected jet
+    // behind it is still moving and must not be pulled sideways into the pool.
+    const ahead = pixelAt(p.x, p.y + 1);
+    if (p.drop && ahead?.element === p.element && ahead.drop && !ahead.drag && ahead._r === undefined) return;
+    if (thin && p.drop >= 4) p.splash = tick;
+    if (p.drop) p.drop = 0;
+    if (!thin && rand() > e.flowRate) return;
     const dir = p.flow || (rand() < 0.5 ? 1 : -1);
     if (tryMove(p, p.x + dir, p.y + 1) || tryMove(p, p.x - dir, p.y + 1)) return;
     const pressure = elemAt(p.x, p.y - 1) === p.element;
     for (let side = 0; side < 2; side++) {
       const d = side ? -dir : dir;
       const x = p.x;
-      // A shallow puddle should come to rest. On a flat surface it spreads
-      // only under pressure or towards a nearby drop, not forever.
-      if (thin && !pressure && isEmpty(x + d, p.y)) {
+      // Follow the pool surface to its lower edge, even across a wide shelf.
+      // On solid ground a shallow puddle can stop once it is a few cells
+      // from a ledge. Only move across empty cells on the way there.
+      if (!pressure && isEmpty(x + d, p.y)) {
         let distance = 1;
-        while (distance <= 4 && isEmpty(x + d * distance, p.y) && !isEmpty(x + d * distance, p.y + 1)) distance++;
-        if (distance > 4 || !isEmpty(x + d * distance, p.y)) continue;
+        while (isEmpty(x + d * distance, p.y) && !isEmpty(x + d * distance, p.y + 1)) {
+          if (distance >= 4 && elemAt(x + d * distance, p.y + 1) !== p.element) break;
+          distance++;
+        }
+        if (!isEmpty(x + d * distance, p.y) || !isEmpty(x + d * distance, p.y + 1)) continue;
       }
       if (tryMove(p, x + d, p.y)) {
         if (p.del || p.element !== e.name || p.x !== x + d) return;
@@ -389,8 +398,8 @@ function doHeat(p, e) {
     if (ne.insulate) continue;
     // Resolve the contact before heat exchange can boil the drop or freeze
     // the melt. This also covers stationary and side-by-side pixels.
-    if ((e.name === "magma" && (ne.name === "water" || ne.name === "ice")) ||
-        (ne.name === "magma" && (e.name === "water" || e.name === "ice"))) {
+    if ((e.name === "magma" && (ne.waterBased || ne.name === "ice")) ||
+        (ne.name === "magma" && (e.waterBased || e.name === "ice"))) {
       tryReact(p, n);
       return;
     }
@@ -466,24 +475,101 @@ function updatePixel(p) {
   if (p.charge || p.chargeCD) doElectric(p);
 }
 
-// Like the original, the tick counter advances at the end, so a pixel placed between
-// ticks (start === tick) sits still for its first tick.
+function blocksFlow(e, n, below) {
+  if (!n) return false;
+  if (n.element === e.name) return true;
+  const other = E(n);
+  return other.flowRate && (!below || other.density >= e.density) &&
+    !e.reactions?.[n.element] && !other.reactions?.[e.name];
+}
+
+// Recheck the local movement, reaction and heat paths on every tick. A drain,
+// a hot neighbor or a lighter liquid underneath immediately wakes the cell.
+function settledLiquid(i, p, e) {
+  if (p.burning || p.charge || p.chargeCD || p.drop || settings.heatLoss ||
+      p.temp >= e.tempHigh || p.temp <= e.tempLow || p.temp < settings.absZero ||
+      e.fixedTemp !== undefined || e.reactions?.[p.element]) return false;
+  if (!p.x || p.x === W - 1 || p.y === H - 1) return false;
+  const below = grid[i + W], right = grid[i + 1];
+  return below?.temp === p.temp && right?.temp === p.temp &&
+    blocksFlow(e, below, true) && blocksFlow(e, grid[i + W - 1], true) &&
+    blocksFlow(e, grid[i + W + 1], true) && blocksFlow(e, grid[i - 1], false) &&
+    blocksFlow(e, right, false);
+}
+
+// At an exposed edge, pressure from a deeper column displaces liquid along
+// the connected row. Take one pixel from the top of each contributing column
+// so the pool can widen without leaving holes, adding volume or crossing walls.
+function spreadPool(edge, dir, rate) {
+  const y = edge.y, row = y * W;
+  const reach = Math.ceil(12 + 36 * rate);
+  let target = edge.x + dir;
+  for (let source = edge.x; Math.abs(source - target) <= reach; source -= dir) {
+    if (source < 0 || source >= W || target < 0 || target >= W) break;
+    if (grid[row + target] || grid[row + target + W] === null) break;
+    const base = grid[row + source];
+    if (base?.element !== edge.element || base.drop || base._r !== undefined || base.drag) break;
+    let top = base;
+    while (top.y > 0) {
+      const next = grid[source + (top.y - 1) * W];
+      if (next?.element !== edge.element || next.drag || next._r !== undefined || next.start === tick) break;
+      top = next;
+      if (top.drop) break;
+    }
+    if (top === base) continue;
+    if (top.drop >= 4 && rate === 1) {
+      base.splash = tick;
+      base.flow = dir;
+    }
+    movePixel(top, target, y);
+    top.drop = 0;
+    top.flow = dir;
+    target += dir;
+  }
+}
+
+function levelPools() {
+  // Reverse scan direction each tick to keep a central pour symmetrical.
+  const dir = tick % 2 ? -1 : 1;
+  for (let i = dir > 0 ? W : grid.length - 1; i >= W && i < grid.length; i += dir) {
+    const p = grid[i];
+    if (!p || p.drop || (grid[i - 1] && grid[i + 1]) || grid[i + W] === null) continue;
+    const rate = E(p).flowRate;
+    if (!rate || p.start === tick || p.drag || p._r !== undefined || (rate < 1 && rand() > Math.sqrt(rate))) continue;
+    if (p.x > 0 && !grid[i - 1]) spreadPool(p, -1, rate);
+    if (p.x < W - 1 && !grid[i + 1]) spreadPool(p, 1, rate);
+  }
+}
+
+// Process free-falling columns bottom up, then shuffle the remaining active
+// particles. A full pool no longer allocates or shuffles a copy of every cell.
+const activePixels = [];
 function step() {
   if (pixels.some(p => p.del)) pixels = pixels.filter(p => !p.del);
-  // Empty space propagates up a falling stream in the same tick. Otherwise
-  // the shuffled update order treats other falling drops as solid ledges.
-  if (pixels.some(p => p.element === "water")) {
-    for (let i = grid.length - W - 1; i >= 0; i--) {
-      const p = grid[i];
-      if (p?.element === "water" && !grid[i + W] && p.start !== tick && !p.drag && p._r === undefined) updatePixel(p);
+  const list = activePixels;
+  list.length = 0;
+  for (let i = pixels.length ? grid.length - 1 : -1; i >= 0; i--) {
+    const p = grid[i];
+    if (!p) continue;
+    const e = E(p);
+    if (p.start === tick && !e.runsWhenNew) continue;
+    if (e.flowRate && p._r === undefined && !p.drag) {
+      if (grid[i + W] === null) { updatePixel(p); continue; }
+      if (settledLiquid(i, p, e)) {
+        // Movement can sleep, but foam still pops, soda bubbles and cement sets.
+        if (e.tick) { p.done = tick; e.tick(p, e); }
+        continue;
+      }
     }
+    list.push(p);
   }
-  const list = shuffle(pixels.slice());
+  shuffle(list);
   for (let i = 0; i < list.length; i++) {
     const p = list[i];
     // new pixels wait a tick, except elements whose tick acts right away (rays, flashes, explosions)
     if (!p.del && p.done !== tick && (p.start !== tick || elements[p.element].runsWhenNew)) updatePixel(p);
   }
+  if (pixels.length) levelPools();
   if (typeof moveRelations === "function") moveRelations();
   let guard = 0;
   while (explosionQueue.length && guard++ < 400) {
@@ -536,16 +622,35 @@ function explodeAt(cx, cy, r, fire = "fire", heat) {
 }
 
 // ---------- serialization (undo / saves) ----------
-const SAVE_KEYS = ["element", "x", "y", "temp", "c", "burning", "burnStart", "charge", "chargeCD", "g", "dir", "dx", "dy", "clone", "h", "dead", "panic", "life", "alt", "painted", "phase", "start", "_r"];
 function serialize() {
-  return {
-    W, H, tick,
-    p: pixels.filter(p => !p.del).map(p => {
-      const o = {};
-      for (const k of SAVE_KEYS) if (p[k] !== undefined) o[k] = p[k];
-      return o;
-    }),
-  };
+  // A pointer-down takes an undo snapshot. Copy ordinary cells in one pass
+  // without an intermediate array or a dynamic property lookup per field.
+  const saved = [];
+  for (const p of pixels) {
+    if (p.del) continue;
+    const o = { element: p.element, x: p.x, y: p.y, temp: p.temp, c: p.c, start: p.start };
+    if (p.drop) o.drop = p.drop;
+    if (p.flow) o.flow = p.flow;
+    if (p.burning !== undefined) o.burning = p.burning;
+    if (p.burnStart !== undefined) o.burnStart = p.burnStart;
+    if (p.charge !== undefined) o.charge = p.charge;
+    if (p.chargeCD !== undefined) o.chargeCD = p.chargeCD;
+    if (p.g !== undefined) o.g = p.g;
+    if (p.dir !== undefined) o.dir = p.dir;
+    if (p.dx !== undefined) o.dx = p.dx;
+    if (p.dy !== undefined) o.dy = p.dy;
+    if (p.clone !== undefined) o.clone = p.clone;
+    if (p.h !== undefined) o.h = p.h;
+    if (p.dead !== undefined) o.dead = p.dead;
+    if (p.panic !== undefined) o.panic = p.panic;
+    if (p.life !== undefined) o.life = p.life;
+    if (p.alt !== undefined) o.alt = p.alt;
+    if (p.painted !== undefined) o.painted = p.painted;
+    if (p.phase !== undefined) o.phase = p.phase;
+    if (p._r !== undefined) o._r = p._r;
+    saved.push(o);
+  }
+  return { W, H, tick, p: saved };
 }
 function deserialize(s) {
   initGrid(s.W, s.H);
@@ -608,6 +713,12 @@ function finalizeElements() {
     e.color ??= "#ff00ff";
     e._colors = [].concat(e.color).map(parseColor);
     e.movable ??= MOVING_BEHAVIORS.has(e.behavior) && !e.immovable;
+    if (e.behavior === "LIQUID") {
+      // Thin liquids share a pour speed. Syrups and pastes spread more slowly
+      // but still move often enough to see their edges leveling out.
+      const viscosity = e.viscosity || 1;
+      e.flowRate = clamp(Math.pow(12 / viscosity, 0.3), 0.12, 1);
+    }
   }
 }
 

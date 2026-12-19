@@ -388,7 +388,7 @@ def("cement", { color: "#b5b5b5", behavior: "LIQUID", category: "liquids", visco
 def("concrete", { color: "#ababab", behavior: "SUPPORT", category: "powders", density: 2400, tempHigh: 1500, stateHigh: "magma", hardness: 0.5, breakInto: "dust" });
 def("oil", { color: "#470e00", behavior: "LIQUID", category: "liquids", density: 825, viscosity: 0.3, burn: 40, burnTime: 300, burnInto: "smoke", tempHigh: 500, stateHigh: "fire", desc: "Flammable. Floats on water." });
 def("lamp_oil", { color: "#b3b38b", behavior: "LIQUID", category: "liquids", density: 850, burn: 70, burnTime: 400, burnInto: "smoke", tempHigh: 220, stateHigh: "fire", fireColor: ["#ffbb00", "#ff9900"] });
-def("foam", { color: ["#cad2e3", "#bcc6db", "#a5b1c9"], behavior: "GAS", rise: 0.1, category: "liquids", state: "liquid", density: 40, extinguish: true, tick: fade(0.002), immovable: false });
+def("foam", { color: ["#cad2e3", "#bcc6db", "#a5b1c9"], behavior: "LIQUID", viscosity: 45, category: "liquids", density: 40, extinguish: true, tick: fade(0.002), desc: "Flows over surfaces, floats on water and gradually pops." });
 def("acid", { color: ["#aedf80", "#a8ef6f", "#a1ff5e", "#79da4d"], behavior: "LIQUID", category: "liquids", density: 1049, tempHigh: 110, stateHigh: "acid_gas", acid: 0.06,
   tick: acidTick, desc: "Dissolves most things, except glass." });
 function acidTick(p, e) {
@@ -426,7 +426,7 @@ def("bleach", { color: "#ffffcf", behavior: "LIQUID", category: "liquids", densi
 def("dye", { color: ["#ff0000", "#ff8800", "#ffff00", "#00ff00", "#0000ff", "#ff00ff"], behavior: "LIQUID", category: "liquids", density: 998, tempHigh: 100, stateHigh: "steam",
   tick(p) { const n = pixelAt(p.x + randInt(-1, 1), p.y + randInt(-1, 1)); if (n && n !== p && n.element !== "dye" && E(n).state !== "gas" && rand() < 0.05) { n.c = mix(n.c, p.c, 0.4); n.painted = true; if (rand() < 0.1) removePixel(p); } } });
 def("ink", { color: "#171717", behavior: "LIQUID", category: "liquids", density: 1074, tempHigh: 100, stateHigh: "steam", tempLow: 0, stateLow: "ice",
-  tick(p) { const n = pixelAt(p.x + randInt(-1, 1), p.y + randInt(-1, 1)); if (n && n !== p && E(n).state === "liquid" && n.element !== "ink" && rand() < 0.03) { n.c = mix(n.c, [23, 23, 23], 0.5); } } });
+  tick(p) { const n = pixelAt(p.x + randInt(-1, 1), p.y + randInt(-1, 1)); if (n && n !== p && E(n).state === "liquid" && n.element !== "ink" && rand() < 0.03) { n.c = mix(n.c, [23, 23, 23], 0.5); n.painted = true; } } });
 def("mercury", { color: ["#b3b3b3", "#d0d0d0", "#8c8c8c"], behavior: "LIQUID", category: "liquids", density: 13534, conduct: 0.6, reflect: true, tempHigh: 357, stateHigh: "mercury_gas", tempLow: -39, stateLow: "solid_mercury",
   reactions: { plant: { elem1: null, elem2: "dead_plant", chance: 0.01 } } });
 def("mercury_gas", { color: "#d6d6d6", behavior: "GAS", rise: 0.2, density: 7, tempLow: 340, stateLow: "mercury" });
@@ -1378,10 +1378,17 @@ def("snake", { color: "#54c750", category: "special", state: "solid", density: 1
 // ---------- shared reactions ----------
 const WET = ["water", "salt_water", "sugar_water", "dirty_water", "seltzer", "soda", "juice", "milk", "vinegar", "blood", "poison", "vaccine", "antidote", "coffee"];
 for (const w of WET) {
+  elements[w].wetsSoil = true;
   elements.sand.reactions = elements.sand.reactions || {};
   elements.sand.reactions[w] = { elem1: "wet_sand", elem2: null };
   elements.dirt.reactions = elements.dirt.reactions || {};
   elements.dirt.reactions[w] = { elem1: "mud", elem2: null, chance: 0.5 };
+}
+// Share contact with hot rock, but retain each solution's freezing point,
+// evaporation products, density and reactions with other materials.
+for (const name of ["water", "salt_water", "sugar_water", "dirty_water", "seltzer"]) {
+  elements[name].waterBased = true;
+  elements.magma.reactions[name] = elements.magma.reactions.water;
 }
 elements.dirt.reactions.dead_plant = { elem2: "dirt", chance: 0.01 };
 // fire is put out by water-like liquids and spreads into oxygen
