@@ -69,20 +69,24 @@ in `compare.js` along with any new recordings.
 
 ### Display placements
 
-Each guide has a single responsive unit in the reading section. The slot IDs
-are in `assets/guide-placement.js` and the publisher is in the HTML meta tag.
+Each game and interactive guide has one manual display placement. In both games,
+the same unit appears beside the game on wide screens and within the notes
+below on smaller screens. Keep at least 150 CSS pixels between the game and ad.
+The guide and Grainshift IDs are in `assets/guide-placement.js`. Magnetic Core
+uses `native/config/web-ads.json` in its source project.
 
 | Page | AdSense display slot |
 | --- | --- |
 | /guides/ember-falls/ | 3257824231 |
 | /guides/magnetic-core/ | 5660305495 |
-| /magneticcore/ (field guide in the game export) | 7954876512 |
+| /grainshift/ (World and Playground) | 2380633511 |
+| /magneticcore/ (browser game) | 7954876512 |
 
 Append `?ads-preview=1` to each page to see its placement without contacting
 Google. For live-mode tests intercept the Google script in an isolated test
 context before opening the page. Check that an ad is requested only once
 when visible, an unfilled placement collapses, and privacy choices still
-work without requesting an ad. Keep the homepage, Grainshift game, support,
+work without requesting an ad. Keep the homepage, support,
 privacy and error pages free of ad units.
 
 ## Magnetic Core web game
@@ -96,7 +100,7 @@ inside the source repository's `native/` folder. Replace only this repository's
 `magneticcore/` directory with the resulting `native/dist/` files. Commit and push
 `main`; verify the live game's `release.json` matches the local export.
 
-The web release has a non-personalized AdSense display unit within its written game guide,
+The web release has one non-personalized AdSense display unit,
 with Google privacy messages and a privacy-choices control. Purchases and
 Firebase analytics remain off. Ads only run on `pixigo.ai`, online and outside
 embeds; local/preview hosts and offline launches make no ad requests. Progress stays in

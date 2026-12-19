@@ -8,6 +8,7 @@
   <link rel="canonical" href="https://pixigo.ai/grainshift/">
   <link rel="icon" href="/assets/pixigo.svg">
   <meta name="theme-color" content="#151724">
+  <meta name="google-adsense-account" content="ca-pub-7231836006413404">
   <link rel="stylesheet" href="style.css?v=b47cb6c6">
   <link rel="stylesheet" href="world.css">
   <style>
@@ -15,6 +16,35 @@
     .home { display: flex; align-items: center; gap: 5px; width: fit-content; min-height: 40px; color: #b8b9ce; }
     .home:hover, .home:focus-visible { color: #ffcf6b; }
     @media (max-width: 370px) { .home #brand { width: 115px; } }
+    #grain-page { position: relative; max-width: 2040px; margin: auto; }
+    #play-area { display: flow-root; }
+    .field-notes { width: min(100% - 40px, 830px); margin: auto; padding: 46px 0; color: #bbc2dd; line-height: 1.65; }
+    .field-notes h2 { color: #f3f4ff; margin: 0 0 8px; font-size: 25px; letter-spacing: -.6px; }
+    .field-notes p { margin: 0 0 18px; max-width: 72ch; }
+    .field-notes strong { color: #ffcf6b; }
+    .field-notes a, #ad-choices { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+    .field-notes footer { border-top: 1px solid #303449; margin-top: 32px; padding-top: 20px; display: flex; flex-wrap: wrap; gap: 14px 22px; font-size: 13px; }
+    #ad-choices { font: inherit; padding: 0; border: 0; background: transparent; }
+    .field-notes [data-placement] { margin: 36px auto; text-align: center; font-size: 12px; color: #a2a9c2; }
+    .game-display { margin: 10px auto 0; width: min(100%, 320px); height: 100px; }
+    .preview .game-display { display: grid; place-items: center; padding: 12px; border: 1px dashed #626984; border-radius: 8px; }
+    @media (min-width: 520px) { .game-display { width: 468px; height: 60px; } }
+    @media (min-width: 800px) { .game-display { width: 728px; height: 90px; } }
+    /* The same unit stays outside the playable area in both modes. */
+    @media (min-width: 1280px) {
+      #grain-page { --slot: 160px; }
+      #grain-page:has([data-placement]:not([hidden])) #play-area {
+        margin-right: calc(var(--slot) + 180px); min-height: 800px;
+      }
+      #play-area #world { grid-template-columns: minmax(0, 1fr); padding-inline: 16px; }
+      .field-notes [data-placement] { position: absolute; right: 20px; top: 160px; margin: 0; width: var(--slot); }
+      .game-display { width: var(--slot); height: 600px; }
+    }
+    @media (min-width: 1280px) and (max-width: 1360px) {
+      #controls .ctl { padding: 0 6px; }
+      .categoryButton { padding-inline: 6px; }
+    }
+    @media (min-width: 1600px) { #grain-page { --slot: 300px; } }
   </style>
 </head>
 <body>
@@ -49,6 +79,8 @@
       <button id="helpButton" class="ctl" title="Help" aria-label="Help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 1 0-20 10 10 0 1 1 0 20M9 9a3 3 0 1 1 4 2.8Q12 12.4 12 14m0 3h.1"/></svg></button>
     </div>
   </header>
+  <div id="grain-page">
+  <div id="play-area">
   <main id="world" aria-label="Ember Falls">
     <div class="world-panel">
       <div class="world-stage">
@@ -154,6 +186,21 @@
     <div id="elementControls" role="group" aria-label="Materials"></div>
     <div id="footer"><span><span id="elementCount"></span> elements</span><span>Right click to erase · Scroll to resize · Shift + drag for a straight line</span></div>
   </main>
+  </div>
+  <article class="field-notes" aria-labelledby="field-title">
+    <h2 id="field-title">Build a dam, then break it</h2>
+    <p><strong>In World</strong> open the dam at Ember Falls. Watch where the first drops touch magma. Steam rises from the impact and a crust forms over the hot rock. Use Undo, then brush a little water onto the magma yourself. Compare the crust with the one the flood left behind.</p>
+    <aside data-placement hidden aria-label="Advertisements"><span>Advertisements</span></aside>
+    <p><strong>In Playground</strong> choose Border under Special. Draw a bowl and fill it with salt water. Pause, erase a small gap near the bottom, then step one frame at a time. Compare the stream with a gap near the surface.</p>
+    <p><strong>Try Streak view</strong> to follow the falling drops. Press 4 to see their paths and 1 to return to the normal view. On a phone, tap View to cycle through the four displays.</p>
+    <footer>
+      <a href="/guides/ember-falls/">Explore Ember Falls experiments</a>
+      <a href="/privacy-policy/#web">Web privacy</a>
+      <button type="button" id="ad-choices" hidden>Advertising privacy choices</button>
+      <span id="privacy-status" role="status"></span>
+    </footer>
+  </article>
+  </div>
 
   <div id="modalBg" hidden>
     <div id="modal">
@@ -168,9 +215,10 @@
   <script src="js/elements.js?v=ad6daae6"></script>
   <script src="js/props.js?v=6cefda7c"></script>
   <script src="js/playground.js?v=353616b1"></script>
-  <script src="js/ui.js?v=0fa43bb6"></script>
+  <script src="js/ui.js?v=5cf5387c"></script>
   <script src="js/world-physics.js"></script>
   <script src="js/ember-falls.js"></script>
-  <script src="js/world.js?v=c289fabf"></script>
+  <script src="js/world.js?v=3d21d7b0"></script>
+  <script src="/assets/guide-placement.js?v=f8f44fcc"></script>
 </body>
 </html>

@@ -10,7 +10,7 @@ const SLOTS = 12;
 
 const UI = {
   current: "sand", category: "land", mouseSize: 7, preferredSize: 7, paintColor: "#ff0000", replace: false, shift: false,
-  mouse: { x: -1, y: -1, down: false, button: 0, lastX: null, lastY: null, inside: false, lineStart: null },
+  mouse: { x: -1, y: -1, down: false, pointer: null, button: 0, lastX: null, lastY: null, inside: false, lineStart: null },
   undo: [], redo: [], modalOpen: false, wasPaused: false, paused: false, hiding: false,
   dragging: null, prevElement: null, storedElement: null,
   selection: null, clipboard: null, placingStamp: null, ruler: null, lookupSet: null, editing: null, editMode: false,
@@ -65,6 +65,9 @@ function sizeCanvasToGrid() {
   off.width = W; off.height = H;
   imageData = offCtx.createImageData(W, H);
   buf32 = new Uint32Array(imageData.data.buffer);
+  // Streak reuses the previous simulation frame. Start it opaque so that
+  // drawImage replaces every cursor/selection overlay, even on a fresh grid.
+  buf32.fill(pack(parseColor(settings.bg)));
   liquidDepth = new Uint8Array(W * H);
   sky = new Uint32Array(W * H);
   for (let y = 0; y < H; y++) {
@@ -167,7 +170,12 @@ function render() {
   const view = settings.view;
   if (view === 4) {
     const d = imageData.data;
-    for (let i = 0; i < d.length; i += 4) { d[i] *= 0.88; d[i + 1] *= 0.88; d[i + 2] *= 0.88; }
+    const [r, g, b] = parseColor(settings.bg);
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = r + Math.trunc((d[i] - r) * .88);
+      d[i + 1] = g + Math.trunc((d[i + 1] - g) * .88);
+      d[i + 2] = b + Math.trunc((d[i + 2] - b) * .88);
+    }
   } else if (view === 1 && settings.fancy && settings.bg === "#0c1020") buf32.set(sky);
   else buf32.fill(pack(parseColor(settings.bg)));
   const fancy = settings.fancy && view === 1;
@@ -630,17 +638,18 @@ function gridPos(ev) {
 canvas.addEventListener("contextmenu", ev => ev.preventDefault());
 canvas.addEventListener("pointerdown", ev => {
   ev.preventDefault();
-  if (!ev.isPrimary) return;
+  if (!ev.isPrimary || UI.mouse.down || ![0, 1, 2].includes(ev.button)) return;
   if (borderOptions.contains(document.activeElement)) document.activeElement.blur();
   UI.hiding = false;
   hideStarters();
-  canvas.setPointerCapture(ev.pointerId);
   const [x, y] = gridPos(ev);
   const m = UI.mouse;
   Object.assign(m, { x, y, inside: true });
   if (ev.button === 1) { const p = pixelAt(x, y); if (p) elements.pick && applyStroke([[x, y]], "pick", true); return; }
   // right click cancels a pending paste
   if (ev.button === 2 && UI.placingStamp) { UI.placingStamp = null; if (UI.current === "paste") selectElement(UI.prevElement || "sand"); return; }
+  canvas.setPointerCapture(ev.pointerId);
+  m.pointer = ev.pointerId;
   if (ev.button === 0 && toolMouseDown(x, y)) { m.down = true; m.button = 0; m.lastX = x; m.lastY = y; m.toolOnly = true; return; }
   if (ev.button === 2 || !["pick", "lookup", "debug"].includes(UI.current)) pushUndo();
   m.down = true; m.button = ev.button; m.lastX = null; m.lastY = null; m.toolOnly = false;
@@ -648,29 +657,39 @@ canvas.addEventListener("pointerdown", ev => {
   strokeTick();
 });
 canvas.addEventListener("pointermove", ev => {
-  if (!ev.isPrimary) return;
-  const [x, y] = gridPos(ev);
   const m = UI.mouse;
+  if (!ev.isPrimary || (m.down && ev.pointerId !== m.pointer)) return;
+  // A release outside the window can arrive as a hover with no pointerup.
+  // End at the last pressed position, before reading the hover coordinates.
+  if (m.down && !(ev.buttons & (m.button === 2 ? 2 : 1))) cancelStroke();
+  const [x, y] = gridPos(ev);
   const moved = x !== m.x || y !== m.y;
   Object.assign(m, { x, y, inside: true });
-  // like the original, moving the mouse paints too (not only once per tick)
   if (m.down && moved && !m.toolOnly && UI.current !== "drag") strokeTick();
 });
+function cancelStroke(ev) {
+  const m = UI.mouse;
+  if (!m.down || (ev && ev.pointerId !== m.pointer)) return;
+  m.lineStart = null;
+  m.inside = false;
+  endStroke();
+}
 function endStroke(ev) {
   const m = UI.mouse;
-  if (ev && !ev.isPrimary) return;
+  if (ev && ev.pointerId !== m.pointer) return;
   if (ev && ev.clientX !== undefined && m.down) {
     const [x, y] = gridPos(ev); m.x = x; m.y = y;
     if ((x !== m.lastX || y !== m.lastY) && !m.lineStart && !m.toolOnly && UI.current !== "drag") strokeTick();
   }
   if (m.down && m.lineStart) applyStroke(linePoints(m.lineStart[0], m.lineStart[1], m.x, m.y), UI.current, true);
   const wasDown = m.down;
-  m.down = false; m.lineStart = null; m.lastX = null; m.toolOnly = false;
+  m.down = false; m.pointer = null; m.lineStart = null; m.lastX = null; m.toolOnly = false;
   endDrag();
   if (wasDown && m.button === 0) toolMouseUp();
 }
 canvas.addEventListener("pointerup", endStroke);
-canvas.addEventListener("pointercancel", ev => { if (ev.isPrimary) endStroke(); });
+canvas.addEventListener("pointercancel", cancelStroke);
+canvas.addEventListener("lostpointercapture", cancelStroke);
 canvas.addEventListener("pointerleave", () => { if (!UI.mouse.down) UI.mouse.inside = false; });
 let lastScroll = 0;
 canvas.addEventListener("wheel", ev => {
@@ -709,9 +728,10 @@ function changeSize(d) {
 function setTps(v) { settings.tps = clamp(parseInt(v) || 30, 1, 1000); saveSettings(); }
 
 document.addEventListener("keyup", ev => { if (ev.key === "Shift") UI.shift = false; });
-window.addEventListener("blur", () => { UI.shift = false; if (UI.mouse.down) endStroke(); });
+window.addEventListener("blur", () => { UI.shift = false; UI.mouse.inside = false; cancelStroke(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) cancelStroke(); });
 document.addEventListener("keydown", ev => {
-  if (playground.hidden) return;
+  if (playground.hidden || ev.target.closest?.("article")) return;
   if (ev.key === "Shift") UI.shift = true;
   if (ev.target.tagName === "INPUT" || ev.target.tagName === "SELECT" || ev.target.tagName === "TEXTAREA") { if (ev.key === "Escape") closeModal(); return; }
   const k = ev.key, code = ev.code, ctrl = ev.ctrlKey || ev.metaKey;

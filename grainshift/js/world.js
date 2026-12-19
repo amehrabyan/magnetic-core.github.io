@@ -36,7 +36,7 @@
 
   function setMode(mode) {
     const isWorld = mode === "world";
-    if (UI.mouse.down) endStroke();
+    cancelStroke();
     UI.mouse.inside = false;
     UI.shift = false;
     drawing = null;
@@ -257,7 +257,7 @@
     }
     canvas.setPointerCapture(event.pointerId);
     checkpoint();
-    drawing = { x, y, pointer: event.pointerId, type: event.button === 2 ? "erase" : material };
+    drawing = { x, y, pointer: event.pointerId, buttons: event.button === 2 ? 2 : 1, type: event.button === 2 ? "erase" : material };
     paint();
     render();
   };
@@ -269,6 +269,7 @@
       outline.style.bottom = ((WORLD_HEIGHT - y - 0.5) * 100) / WORLD_WIDTH + "cqw";
     }
     if (drawing?.pointer !== event.pointerId) return;
+    if (!(event.buttons & drawing.buttons)) { drawing = null; return; }
     for (const [cx, cy] of linePoints(drawing.x, drawing.y, x, y)) board.paint(cx, cy, drawing.type, radius);
     drawing.x = x;
     drawing.y = y;
@@ -285,9 +286,11 @@
       };
   window.addEventListener("blur", () => {
     drawing = null;
+    outline.hidden = true;
   });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) drawing = null; });
   document.addEventListener("keydown", (event) => {
-    if (world.hidden || journal.open) return;
+    if (world.hidden || journal.open || event.target.closest?.("article")) return;
     if (event.ctrlKey || event.metaKey) {
       if (event.code !== "KeyZ" && event.code !== "KeyY") return;
       event.preventDefault();

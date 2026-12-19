@@ -1,20 +1,25 @@
 "use strict";
 
-// Only the two long-form guides have inventory here. Magnetic Core's
-// embedded guide uses its own unit and consent controls in the game export.
+// One placement per page. Magnetic Core has its own offline-aware web export.
 (() => {
   const placements = {
+    "/grainshift/": "2380633511",
     "/guides/ember-falls/": "3257824231",
     "/guides/magnetic-core/": "5660305495",
   };
   const slot = placements[location.pathname];
+  const game = location.pathname === "/grainshift/";
   const region = document.querySelector("article > aside[data-placement]");
   if (!slot || !region || !region.previousElementSibling || !region.nextElementSibling) return;
+  if (game && !document.querySelector("#play-area #game")) return;
 
   if (new URLSearchParams(location.search).has("ads-preview")) {
     region.hidden = false;
     region.classList.add("preview");
-    region.append("Preview only · No ad requested");
+    const sample = document.createElement("div");
+    if (game) sample.className = "game-display";
+    sample.textContent = "Preview only · No ad requested";
+    region.append(sample);
     return;
   }
   if (location.origin !== "https://pixigo.ai" || self !== top || !navigator.onLine) return;
@@ -55,11 +60,10 @@
 
   if (!("IntersectionObserver" in window)) return;
   const ad = document.createElement("ins");
-  ad.className = "adsbygoogle";
+  ad.className = game ? "adsbygoogle game-display" : "adsbygoogle";
   ad.style.display = "block";
-  Object.assign(ad.dataset, {
-    adClient: client, adSlot: slot, adFormat: "horizontal", fullWidthResponsive: "true",
-  });
+  Object.assign(ad.dataset, { adClient: client, adSlot: slot });
+  if (!game) Object.assign(ad.dataset, { adFormat: "horizontal", fullWidthResponsive: "true" });
   region.append(ad);
   region.hidden = false;
   let visible = false;
