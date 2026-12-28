@@ -346,7 +346,84 @@ function createWorldRenderer(canvas, board) {
     rect(ctx, x - 1, gateTop - 1, 10, 1, "#d78538");
   }
 
-  function render() {
+  // ---------- mission scenery ----------
+  const surface = (x) => {
+    let y = 0;
+    while (y < board.terrain[x] && isOpenCell(cells[index(x, y)])) y++;
+    return y;
+  };
+  function hut() {
+    const { left, right, top } = HUT;
+    for (let x = left; x <= right; x++) rect(ctx, x, top + 3, 1, board.terrain[x] - top - 3, x % 3 ? "#8d5240" : "#6d3a37");
+    for (let row = 0; row < 4; row++) {
+      rect(ctx, left + 2 - row, top + row, right - left - 3 + row * 2, 1, row % 2 ? "#c8543f" : "#e87850");
+    }
+    rect(ctx, left + 1, top + 5, 2, 2, "#ffe08a");
+    rect(ctx, right - 2, top + 5, 2, board.terrain[right] - top - 5, "#3d2230");
+  }
+  function crack({ x, top, bottom }, heat) {
+    const side = x < 100 ? -1 : 1;
+    for (let i = 1; i <= 5; i++) {
+      const y = floor((top + bottom) / 2 + Math.sin(i * 2.3) * 1.4);
+      rect(ctx, x + side * i, y - 1, 1, 4 - floor(i / 2), "#170d1c");
+      if (heat > 0.1) rect(ctx, x + side * i, y, 1, heat > 0.6 && i < 4 ? 2 : 1, heat > 0.6 ? "#ffd02d" : "#f34218");
+    }
+    if (heat > 0.1) glow(x, (top + bottom) / 2, 14, `rgba(255, 120, 30, ${heat * 0.5})`, "rgba(255, 80, 0, 0)");
+  }
+  function flag(x, y) {
+    rect(ctx, x, y, 1, 7, "#f7f7ff");
+    rect(ctx, x + 1, y, 4, 1, "#ffcf6b");
+    rect(ctx, x + 1, y + 1, 3, 1, "#ffcf6b");
+    rect(ctx, x + 1, y + 2, 2, 1, "#e79048");
+  }
+  function ladder() {
+    for (let y = SKY + 72; y < SKY + 88; y++) {
+      rect(ctx, LADDER + 2, y, 1, 1, "#c98750");
+      rect(ctx, LADDER + 5, y, 1, 1, "#c98750");
+      if (y % 3 === 0) rect(ctx, LADDER + 2, y, 4, 1, "#ffce8a");
+    }
+    flag(LADDER + 7, SKY + 64);
+  }
+  function traveler({ x, y, step }) {
+    rect(ctx, x - 1, y - 6, 3, 1, "#ffcf6b");
+    rect(ctx, x, y - 7, 1, 1, "#ffcf6b");
+    rect(ctx, x, y - 5, 1, 1, "#ffd9b8");
+    rect(ctx, x, y - 4, 1, 3, "#3fd0c0");
+    rect(ctx, x + 1, y - 4, 1, 2, "#2a9d99");
+    rect(ctx, x - 1, y - 4, 1, 2, "#b0563c");
+    rect(ctx, x - (step ? 1 : 0), y - 1, 1, 2, "#e9ecff");
+    rect(ctx, x + (step ? 1 : 0), y - 1, 1, 2, "#a9b0d8");
+  }
+  // The crust is thin, so point out where the lava is still bare.
+  function bareLava(time) {
+    const y = MAGMA_LEVEL - 4 - (floor(time / 12) % 2);
+    for (let x = LAKE.left; x <= LAKE.right; x++) if (!isCovered(board, x)) rect(ctx, x, y, 1, 1, "#ffe26a");
+  }
+  function drawMission({ mission, state }, time) {
+    if (mission.id === "vent") {
+      hut();
+      const pulse = 0.55 + 0.45 * Math.sin(time * 0.3);
+      VENTS.forEach((vent, i) => crack(vent, i < state.open ? 1 : state.warning ? pulse : 0));
+    } else if (mission.id === "tower") {
+      for (let x = LAKE.left + 6; x < LAKE.right - 6; x += 5) rect(ctx, x, TOWER_TOP, 3, 1, "#ffe9b3b0");
+      flag(LAKE.right - 8, TOWER_TOP - 6);
+    } else if (mission.id === "cap") bareLava(time);
+    else if (mission.id === "cross") {
+      bareLava(time);
+      ladder();
+      if (state.bubble) {
+        const { x, time: left } = state.bubble;
+        const y = surface(x);
+        const size = 1 + Math.round(2 * (1 - left / (1.2 * TICKS)));
+        glow(x, y, 14, "#ffb03da0", "#ff490000");
+        disc(ctx, x, y, size, "#ff8120");
+        disc(ctx, x, y, size - 1, "#ffe26a");
+      }
+      traveler(state.hiker);
+    }
+  }
+
+  function render(run) {
     ctx.drawImage(landscape, 0, 0);
     const time = reduceMotion.matches ? 0 : board.time;
     const lights = [];
@@ -355,7 +432,7 @@ function createWorldRenderer(canvas, board) {
       for (let y = 0; y < board.terrain[x]; y++) {
         const i = index(x, y),
           type = cells[i];
-        if (!type || type === "gate") continue;
+        if (!type || isFixed(type)) continue;
         let palette = textures[type];
         const above = cells[i - width];
         const temp = board.temperature[i];
@@ -400,6 +477,7 @@ function createWorldRenderer(canvas, board) {
     }
     if (!board.opened) gate();
     for (const [x, y] of lights) glow(x, y + 2, 21, "#ff68004d", "#ff490000");
+    if (run) drawMission(run, time);
     for (const puff of board.vapor) {
       const ratio = puff.age / puff.life;
       ctx.globalAlpha = (1 - ratio) * 0.5;

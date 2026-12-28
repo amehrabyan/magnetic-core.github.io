@@ -675,36 +675,29 @@ function explodeAt(cx, cy, r, fire = "fire", heat) {
 }
 
 // ---------- serialization (undo / saves) ----------
+// Save whatever state an element keeps on its pixels, apart from bookkeeping
+// that only matters within a tick. A list of fields to keep would silently
+// drop the state of any element that is missing from it.
+const TRANSIENT = new Set(["del", "done", "drag", "chargeTick", "splash"]);
 function serialize() {
-  // A pointer-down takes an undo snapshot. Copy ordinary cells in one pass
-  // without an intermediate array or a dynamic property lookup per field.
   const saved = [];
   for (const p of pixels) {
     if (p.del) continue;
-    const o = { element: p.element, x: p.x, y: p.y, temp: p.temp, c: p.c, start: p.start };
-    if (p.drop) o.drop = p.drop;
-    if (p.flow) o.flow = p.flow;
-    if (p.burning !== undefined) o.burning = p.burning;
-    if (p.burnStart !== undefined) o.burnStart = p.burnStart;
-    if (p.charge !== undefined) o.charge = p.charge;
-    if (p.chargeCD !== undefined) o.chargeCD = p.chargeCD;
-    if (p.g !== undefined) o.g = p.g;
-    if (p.dir !== undefined) o.dir = p.dir;
-    if (p.dx !== undefined) o.dx = p.dx;
-    if (p.dy !== undefined) o.dy = p.dy;
-    if (p.clone !== undefined) o.clone = p.clone;
-    if (p.h !== undefined) o.h = p.h;
-    if (p.dead !== undefined) o.dead = p.dead;
-    if (p.panic !== undefined) o.panic = p.panic;
-    if (p.life !== undefined) o.life = p.life;
-    if (p.alt !== undefined) o.alt = p.alt;
-    if (p.painted !== undefined) o.painted = p.painted;
-    if (p.borderSpeed !== undefined) o.borderSpeed = p.borderSpeed;
-    if (p.phase !== undefined) o.phase = p.phase;
-    if (p._r !== undefined) o._r = p._r;
+    const o = {};
+    for (const k in p) {
+      const v = p[k];
+      // Resting liquid has a drop of zero. Leave it out to keep saves small.
+      if (v !== undefined && !TRANSIENT.has(k) && (v || k !== "drop")) o[k] = v;
+    }
     saved.push(o);
   }
   return { W, H, tick, border: settings.border, p: saved };
+}
+const isColor = c => Array.isArray(c) && c.length === 3 && c.every(Number.isFinite);
+// Check a save from outside the game before it replaces the current drawing.
+function isSave(s) {
+  return Number.isInteger(s?.W) && Number.isInteger(s.H) && s.W > 0 && s.H > 0 &&
+    s.W <= 2000 && s.H <= 2000 && s.W * s.H <= 1e6 && Array.isArray(s.p);
 }
 function deserialize(s) {
   // New saves include the rim itself, including any gaps cut through it.
@@ -712,10 +705,18 @@ function deserialize(s) {
   const previous = settings.border;
   settings.border = mode;
   initGrid(s.W, s.H, false);
-  tick = s.tick || 0;
+  tick = Number.isInteger(s.tick) ? s.tick : 0;
   for (const o of s.p) {
-    if (!elements[o.element] || !inBounds(o.x, o.y) || grid[o.x + o.y * W]) continue;
+    if (!o || !Object.hasOwn(elements, o.element) || !Number.isInteger(o.x) || !Number.isInteger(o.y) ||
+        !inBounds(o.x, o.y) || grid[o.x + o.y * W]) continue;
     const p = Object.assign({ start: tick - 1 }, o);
+    // Repair damaged pixels, which would otherwise stop the renderer.
+    if (!isColor(p.c)) p.c = pickColor(E(p));
+    if (!Number.isFinite(p.temp)) p.temp = E(p).temp ?? settings.airTemp;
+    if (p.con && !isColor(p.con.c)) delete p.con;
+    for (const k of ["stored", "clone", "orig"]) if (p[k] && !Object.hasOwn(elements, p[k])) delete p[k];
+    // Older saves did not mark a snake's tail, so each piece became a new head.
+    if (p.element === "snake" && p.g === 0) p.tail ??= 8;
     if (p.element === "border") {
       // Unpainted borders in older saves used the placeholder gray.
       if (p.borderSpeed === undefined && !p.painted && p.c.every(channel => channel === 85)) p.c = pickColor(elements.border);

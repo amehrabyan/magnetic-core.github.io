@@ -10,12 +10,16 @@
   <meta name="theme-color" content="#151724">
   <meta name="google-adsense-account" content="ca-pub-7231836006413404">
   <link rel="stylesheet" href="style.css?v=b47cb6c6">
-  <link rel="stylesheet" href="world.css">
+  <link rel="stylesheet" href="world.css?v=7d170c59">
   <style>
     @font-face { font-family: Silkscreen; src: url("silkscreen.woff2") format("woff2"); font-display: swap; }
     .home { display: flex; align-items: center; gap: 5px; width: fit-content; min-height: 40px; color: #b8b9ce; }
     .home:hover, .home:focus-visible { color: #ffcf6b; }
-    @media (max-width: 370px) { .home #brand { width: 115px; } }
+    @media (max-width: 370px) {
+      .home { gap: 4px; }
+      .home #brand { width: 88px; }
+      #missionsButton, #journalButton { padding: 0 6px; }
+    }
     #grain-page { position: relative; max-width: 2040px; margin: auto; }
     #play-area { display: flow-root; }
     .field-notes { width: min(100% - 40px, 830px); margin: auto; padding: 46px 0; color: #bbc2dd; line-height: 1.65; }
@@ -64,6 +68,10 @@
       </button>
     </nav>
     <div id="worldActions">
+      <button id="missionsButton" title="Missions" aria-haspopup="dialog">
+        <svg viewBox="0 0 24 24"><path d="M5 22V3m0 1h13l-3 4.5L18 13H5"/></svg>
+        <span>Missions</span><span id="starCount"></span>
+      </button>
       <button id="journalButton" title="Discoveries" aria-haspopup="dialog">
         <svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>
         <span>Journal</span><span id="discoveryCount"></span>
@@ -106,6 +114,12 @@
         <button id="openDam">Open dam</button>
         <output id="discovery" aria-live="polite" hidden></output>
       </div>
+      <section id="missionBar" aria-label="Current mission" hidden>
+        <div class="mission-text"><strong id="missionGoal"></strong><span id="missionTip"></span></div>
+        <div class="mission-progress"><progress id="missionProgress" max="1" value="0" aria-label="Mission progress"></progress><span id="missionStatus"></span></div>
+        <div class="mission-used"><span id="missionStars" class="stars" role="img"></span><span id="missionUsed"></span></div>
+        <button id="leaveMission" title="Leave mission" aria-label="Leave mission">×</button>
+      </section>
       <div class="world-tools">
         <div class="world-brushes" role="group" aria-label="Materials">
           <button data-material="water" aria-pressed="true"><canvas width="14" height="14"></canvas>Water</button>
@@ -130,6 +144,17 @@
     <div id="recipes"></div>
     <a href="/guides/ember-falls/" target="_blank" rel="noopener" style="display:block;margin-top:18px;color:var(--gold)">Explore all five reactions ↗</a>
     <a href="/privacy-policy/#web" target="_blank" rel="noopener" style="display:block;margin-top:14px;color:#c9c9e0;font-size:14px">Web privacy ↗</a>
+  </dialog>
+  <dialog id="missions" class="mission-dialog" aria-labelledby="missionsTitle">
+    <form method="dialog"><h2 id="missionsTitle">Missions</h2><button aria-label="Close missions">×</button></form>
+    <p>Supplies are limited. The less you use, the more stars you earn.</p>
+    <div id="missionList"></div>
+  </dialog>
+  <dialog id="missionResult" class="mission-dialog" aria-labelledby="resultTitle">
+    <h2 id="resultTitle"></h2>
+    <div id="resultStars" class="stars" role="img"></div>
+    <p id="resultText"></p>
+    <div class="result-actions"><button id="resultSecondary"></button><button id="resultPrimary"></button></div>
   </dialog>
   <main id="app" aria-label="Playground" hidden>
     <div id="canvasWrap">
@@ -211,14 +236,15 @@
   <input type="color" id="colorPicker" value="#ff0000" hidden>
   <input type="file" id="fileInput" accept=".json,.sbx" hidden>
 
-  <script src="js/engine.js?v=0f8124a6"></script>
-  <script src="js/elements.js?v=ad6daae6"></script>
+  <script src="js/engine.js?v=5cdbc5c2"></script>
+  <script src="js/elements.js?v=0be13822"></script>
   <script src="js/props.js?v=6cefda7c"></script>
   <script src="js/playground.js?v=353616b1"></script>
-  <script src="js/ui.js?v=5cf5387c"></script>
-  <script src="js/world-physics.js"></script>
-  <script src="js/ember-falls.js"></script>
-  <script src="js/world.js?v=3d21d7b0"></script>
+  <script src="js/ui.js?v=ac7f8555"></script>
+  <script src="js/world-physics.js?v=b20029f9"></script>
+  <script src="js/world-missions.js?v=de808a98"></script>
+  <script src="js/ember-falls.js?v=0b1faa1c"></script>
+  <script src="js/world.js?v=063d6bbb"></script>
   <script src="/assets/guide-placement.js?v=f2fbee13"></script>
 </body>
 </html>

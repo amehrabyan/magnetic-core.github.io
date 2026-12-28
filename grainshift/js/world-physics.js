@@ -8,6 +8,8 @@ const SKY = 48;
 const DAM = { left: 69, right: 76, top: SKY + 44, bottom: SKY + 64 };
 const WATER_LEVEL = SKY + 49;
 const MAGMA_LEVEL = SKY + 84;
+// Structures stay put and cannot be erased. Loose material piles up on them.
+const isFixed = (type) => type === "gate" || type === "hut";
 
 function worldTerrain() {
   const profile = [
@@ -107,22 +109,25 @@ function createEmberFalls(onReaction, onSteam = () => {}) {
     board.opened = true;
   }
 
-  function paint(cx, cy, material, radius) {
+  // Returns how many cells changed. A limit spreads a few grains over the brush.
+  function paint(cx, cy, material, radius, limit = Infinity) {
     const erase = material === "erase";
+    const spots = [];
     for (let x = Math.max(0, cx - radius); x <= Math.min(width - 1, cx + radius); x++) {
       for (let y = Math.max(0, cy - radius); y <= Math.min(terrain[x] - 1, cy + radius); y++) {
         if ((x - cx) ** 2 + (y - cy) ** 2 > radius ** 2) continue;
         const i = x + y * width;
-        if (erase && cells[i] !== "gate") {
-          cells[i] = null;
-          temperature[i] = 0;
-        } else if (!erase && !cells[i]) {
-          cells[i] = material;
-          if (material === "magma") temperature[i] = elements.magma.temp;
-          if (material === "rock" || material === "sand") temperature[i] = ambient;
-        }
+        if (erase ? cells[i] && !isFixed(cells[i]) : !cells[i]) spots.push(i);
       }
     }
+    if (spots.length > limit) shuffle(spots).length = limit;
+    for (const i of spots) {
+      cells[i] = erase ? null : material;
+      if (erase) temperature[i] = 0;
+      else if (material === "magma") temperature[i] = elements.magma.temp;
+      else if (material === "rock" || material === "sand") temperature[i] = ambient;
+    }
+    return spots.length;
   }
 
   function swap(i, dest) {
@@ -262,7 +267,7 @@ function createEmberFalls(onReaction, onSteam = () => {}) {
         const x = forward ? column : width - 1 - column;
         if (y >= terrain[x]) continue;
         const i = y * width + x;
-        if (!moved[i] && cells[i] && cells[i] !== "gate") move(x, i);
+        if (!moved[i] && cells[i] && !isFixed(cells[i])) move(x, i);
       }
     }
     for (let i = vapor.length - 1; i >= 0; i--) {

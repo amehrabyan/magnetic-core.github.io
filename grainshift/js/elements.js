@@ -380,7 +380,7 @@ function quench(crust, steam) {
   crust.temp = 540;
   steam.temp = 180;
 }
-def("magma", { color: ["#ff6f00", "#ff8c00", "#ff4d00"], behavior: "LIQUID", category: "liquids", density: 2725, viscosity: 0.8, temp: 1200, tempLow: 800, stateLow: ["basalt", "basalt", "rock", "tuff"], glow: true,
+def("magma", { alias: "lava", color: ["#ff6f00", "#ff8c00", "#ff4d00"], behavior: "LIQUID", category: "liquids", density: 2725, viscosity: 0.8, temp: 1200, tempLow: 800, stateLow: ["basalt", "basalt", "rock", "tuff"], glow: true,
   reactions: { water: { elem1: "basalt", elem2: "steam", func: quench }, ice: { elem1: "basalt", elem2: "steam", func: quench } }, desc: "Molten rock." });
 def("slime", { color: "#81cf63", behavior: "LIQUID", category: "liquids", viscosity: 0.9, density: 1450, tempHigh: 120, stateHigh: "steam", tempLow: 0, stateLow: "frozen_slime", stain: true });
 def("frozen_slime", { color: "#9ae0d4", behavior: "WALL", temp: -5, tempHigh: 2, stateHigh: "slime" });

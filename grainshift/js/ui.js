@@ -697,8 +697,8 @@ canvas.addEventListener("wheel", ev => {
   if (performance.now() - lastScroll < 25) return;
   lastScroll = performance.now();
   let d = ev.deltaY < 0 ? 1 : -1;
-  if (settings.invertScroll) d = -d;
-  if (ev.ctrlKey) d = -d; // trackpad pinch
+  // A trackpad pinch arrives with ctrlKey. Pinching out always grows the brush.
+  if (settings.invertScroll && !ev.ctrlKey) d = -d;
   UI.mouseSize += d * (UI.shift ? 3 : 1);
   checkMouseSize(d);
 }, { passive: false });
@@ -1002,7 +1002,7 @@ function openSearch(query = "") {
     const q = input.value.trim().toLowerCase().replace(/ /g, "_");
     results.innerHTML = "";
     if (!q) { results.innerHTML = `<span class="muted">Type to search. Hidden states like molten metals are included.</span>`; return; }
-    const list = Object.values(elements).filter(e => e.name.includes(q) || pretty(e.name).toLowerCase().includes(q.replace(/_/g, " "))).slice(0, 80);
+    const list = Object.values(elements).filter(e => e.name.includes(q) || e.alias?.includes(q) || pretty(e.name).toLowerCase().includes(q.replace(/_/g, " "))).slice(0, 80);
     for (const e of list) results.appendChild(makeElementButton(e, () => showElementInfo(e.name)));
     if (!list.length) results.innerHTML = `<span class="muted">No elements found.</span>`;
   };
@@ -1062,13 +1062,14 @@ function showElementList(names) {
 }
 
 // ---------- saves ----------
-function readSlot(i) { try { return JSON.parse(localStorage.getItem("sbx_save_" + i)); } catch (e) { return null; } }
+function readSlot(i) { try { const s = JSON.parse(localStorage.getItem("sbx_save_" + i)); return isSave(s) ? s : null; } catch (e) { return null; } }
 function thumbFor(save) {
   const c = document.createElement("canvas");
   c.width = save.W; c.height = save.H;
   const x = c.getContext("2d");
   x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
   for (const p of save.p) {
+    if (!isColor(p?.c)) continue;
     x.fillStyle = toHex(p.element === "border" ? borderColor(p, save.tick || 0) : p.c);
     x.fillRect(p.x, p.y, 1, 1);
   }
@@ -1133,7 +1134,11 @@ function loadSave(s) {
 document.getElementById("fileInput").addEventListener("change", async ev => {
   const f = ev.target.files[0];
   if (!f) return;
-  try { const s = JSON.parse(await f.text()); pushUndo(); loadSave(s); closeModal(); }
+  try {
+    const s = JSON.parse(await f.text());
+    if (!isSave(s)) throw new Error("Not a save");
+    pushUndo(); loadSave(s); closeModal();
+  }
   catch (e) { alert("That file isn't a valid save."); }
   ev.target.value = "";
 });
